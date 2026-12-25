@@ -13,6 +13,8 @@ Der Würfel zeigt über 100 Animationen (Natur, Weltraum, Physik, Muster, Spiele
 | ![Hologramm](docs/anim-hologramm.gif) | ![Feuer](docs/anim-feuer.gif) | ![Kaleidoskop](docs/anim-kaleidoskop.gif) |
 | Hologramm (Erdkugel) | Feuer | Kaleidoskop |
 
+**[→ Galerie aller 72 CPU-Animationen als GIF](docs/GALERIE.md)** (Computer-Rendering, Ton/Energie/Wetter aus Simulatoren)
+
 Virtuelles Modell mit Sockel (Maße des Sockels aus der Konstruktionsdatei):
 
 ![Virtuelles Modell](docs/virtuelles-modell.png)
