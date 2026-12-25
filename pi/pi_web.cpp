@@ -315,7 +315,7 @@ bool Server::start(int port, const std::vector<std::string> &names, std::string 
   list_id_ = 2166136261u;  // FNV-1a ueber die Liste
   for (unsigned char c : list_json_) list_id_ = (list_id_ ^ c) * 16777619u;
 
-  fd_ = socket(AF_INET, SOCK_STREAM, 0);
+  fd_ = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);  // CLOEXEC: das Update-Skript (systemd-run) erbt den Port nicht
   if (fd_ < 0) { err = "socket: " + std::string(strerror(errno)); return false; }
   int one = 1;
   setsockopt(fd_, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
@@ -385,7 +385,7 @@ void Server::accept_loop() {
   while (!stop_) {
     struct pollfd p {fd_, POLLIN, 0};
     if (::poll(&p, 1, 200) <= 0) continue;
-    const int cfd = accept(fd_, nullptr, nullptr);
+    const int cfd = accept4(fd_, nullptr, nullptr, SOCK_CLOEXEC);
     if (cfd < 0) continue;
     if (active_ >= 8) { close(cfd); continue; }  // Browser halten gern Verbindungen leer offen
     active_++;

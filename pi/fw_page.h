@@ -61,10 +61,26 @@ function show(s){
   }
   if(ph==="error"){watching=false;busy=false;$("go").disabled=!$("file").files.length}
 }
+var inflight=0,wasLost=false;
 function poll(){
-  fetch("/api/fw",{cache:"no-store"}).then(function(r){return r.json()}).then(function(s){
-    lostSince=0;if(oldVer===null)oldVer=s.ver;show(s);
+  // nie mehrere Abfragen gleichzeitig; eine haengende (Neustart, Verbindung weg) nach 4 s abbrechen, sonst blockiert sie alle weiteren
+  if(inflight&&Date.now()-inflight<6000)return;
+  inflight=Date.now();
+  var ac=window.AbortController?new AbortController():null;
+  var to=setTimeout(function(){if(ac)ac.abort()},4000);
+  function end(){clearTimeout(to);inflight=0}
+  fetch("/api/fw?t="+Date.now(),{cache:"no-store",signal:ac?ac.signal:undefined}).then(function(r){return r.json()}).then(function(s){
+    end();
+    if(lostSince)wasLost=true;
+    lostSince=0;if(oldVer===null)oldVer=s.ver;
+    // Statusdatei nach dem Neustart weg (z. B. Strom aus/an), aber neue Version laeuft: das Update ist fertig
+    if(watching&&s.phase==="none"){
+      if(wasLost&&s.ver!==oldVer)s={ver:s.ver,phase:"done",pct:100,text:"Version "+s.ver,running:false,available:s.available};
+      else return;
+    }
+    show(s);
   }).catch(function(){
+    end();
     // beim Neustart ist der Würfel etwa 10 bis 30 s nicht erreichbar
     if(watching){
       if(!lostSince)lostSince=Date.now();
