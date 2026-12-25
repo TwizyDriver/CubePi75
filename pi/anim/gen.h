@@ -105,7 +105,7 @@ class ReactorCore : public SkinShow {
  public:
   explicit ReactorCore(const CubeLayout &layout, uint32_t seed = 1);
   const char *name() const override { return "Reaktorkern"; }
-  static constexpr float kBuild = 55.0f, kCritical = 8.0f, kPurge = 4.0f;
+  static constexpr float kBuild = 30.0f, kCritical = 8.0f, kPurge = 4.0f, kHeat0 = 0.34f;
   float cyc_ = 0;
   float heat() const { return heat_; }
   int phase() const { return cyc_ < kBuild ? 0 : (cyc_ < kBuild + kCritical ? 1 : 2); }

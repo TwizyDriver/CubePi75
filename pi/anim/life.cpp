@@ -246,7 +246,7 @@ Physarum::Physarum(const CubeLayout &layout, uint32_t seed) : rng_(seed * 265443
   for (int f = 0; f < 6; f++)
     for (int e = 0; e < 4; e++)
       for (int p = 0; p < FACE; p++) edge_[f][e][p] = (uint16_t)geom.edge_neighbor(f, e, p);
-  static const Stop st[] = {{0, 0, 0, 4}, {40, 4, 20, 60}, {95, 0, 120, 170}, {150, 40, 220, 200}, {210, 230, 250, 170}, {255, 255, 255, 235}};
+  static const Stop st[] = {{0, 0, 0, 0}, {40, 4, 20, 60}, {95, 0, 120, 170}, {150, 40, 220, 200}, {210, 230, 250, 170}, {255, 255, 255, 235}};
   build_pal(pal_, st, 6, false);
   ensure();
 }
@@ -452,7 +452,7 @@ Lenia::Lenia(const CubeLayout &layout, uint32_t seed) : graph(N, kRadius, 0.17f,
     invnorm_[i] = s > 0 ? 1023.0f / ((float)s * 65535.0f) : 0.0f;  // Summe -> Index 0..1023 der Wachstumstabelle
   }
   rebuild_growth();
-  static const Stop st[] = {{0, 2, 0, 12}, {50, 10, 20, 90}, {110, 0, 150, 190}, {170, 120, 230, 190}, {220, 255, 230, 150}, {255, 255, 255, 240}};
+  static const Stop st[] = {{0, 0, 0, 0}, {50, 10, 20, 90}, {110, 0, 150, 190}, {170, 120, 230, 190}, {220, 255, 230, 150}, {255, 255, 255, 240}};
   build_pal(pal_, st, 6, false);
   ensure();
 }
@@ -554,6 +554,7 @@ void Lenia::render(Frame &f) {
       int bot = r1[U.i0[u]] * (4 - fu) + r1[U.i1[u]] * fu;
       int val = (top * (4 - fv) + bot * fv) >> 4;  // 16 Bit
       int idx = (val * 293) >> 16;                 // 255 * 1.15: etwas heller
+      idx = idx <= 26 ? 0 : (idx - 26) * 255 / 229;  // Schwarzpunkt: schwacher Dunst wird ganz schwarz
       const uint8_t *c = pal_.c[idx > 255 ? 255 : idx];
       p[0] = c[0]; p[1] = c[1]; p[2] = c[2];
     });

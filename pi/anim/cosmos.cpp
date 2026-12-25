@@ -103,7 +103,7 @@ void Supernova::draw() {
     const float *w = dirs + 3 * (size_t)c;
     const float cs = clampf(dot3(w, S_), -1.0f, 1.0f);
     const float rho = std::acos(cs);
-    float r = 2.0f, g = 4.0f, b = 10.0f;
+    float r = 0.0f, g = 0.0f, b = 0.0f;
     if (star_[c]) {
       const float tw = 0.75f + 0.25f * std::sin(t_ * 2.0f + (float)c * 0.61f);
       const float s = star_[c] * tw;
@@ -187,7 +187,7 @@ void Planet::draw() {
   for (int c = 0; c < SkinGeo::CELLS; c++) {
     const float *w = dirs + 3 * (size_t)c;
     const float cb = dot3(w, B);
-    float r = 2.0f, g = 4.0f, b = 10.0f;
+    float r = 0.0f, g = 0.0f, b = 0.0f;
     if (star_[c]) {
       const float tw = 0.75f + 0.25f * std::sin(t_ * 2.0f + (float)c * 0.47f);
       const float s = star_[c] * tw;
@@ -388,7 +388,7 @@ void Meteors::draw() {
     }
   }
   for (int c = 0; c < SkinGeo::CELLS; c++) {
-    float r = 2.0f, g = 4.0f, b = 10.0f;
+    float r = 0.0f, g = 0.0f, b = 0.0f;
     if (star_[c]) {
       const float tw = 0.75f + 0.25f * std::sin(t_ * 2.0f + (float)c * 0.43f);
       const float s = star_[c] * tw;

@@ -93,7 +93,7 @@ int main() {
     CHECK(p.variant_ != v0);
     for (int i = 0; i < 200; i++) { p.set_inputs(in); p.update(16); }
     p.render(f);
-    CHECK(p.lit() > 20000);
+    CHECK(p.lit() > 1500);  // Hintergrund ist schwarz: nur Planet, Ringe, Mond und Sterne leuchten
     printf("Planet: %.3f ms je Bild\n", ms_render(p, 100));
   }
 

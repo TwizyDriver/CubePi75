@@ -104,11 +104,12 @@ int main() {
     for (int i = 0; i < (int)(75 * 62.5f); i++) {
       r.set_inputs(in); r.update(16); r.render(f);
       ph_seen[r.phase()]++;
-      if (r.cyc_ > 5 && r.cyc_ < 5.1f) { h_early = r.heat(); b_early = total(r); }
-      if (r.cyc_ > 50 && r.cyc_ < 50.1f) { h_late = r.heat(); b_late = total(r); }
+      if (r.cyc_ > 3 && r.cyc_ < 3.1f) { h_early = r.heat(); b_early = total(r); }
+      if (r.cyc_ > ReactorCore::kBuild - 3 && r.cyc_ < ReactorCore::kBuild - 2.9f) { h_late = r.heat(); b_late = total(r); }
     }
     printf("Reaktorkern: Hitze %.2f -> %.2f, Helligkeit %ld -> %ld, Phasen %d/%d/%d, Zyklen %d\n", h_early, h_late, b_early, b_late, ph_seen[0], ph_seen[1], ph_seen[2], r.cycles_ - cycles0);
-    CHECK(h_late > h_early + 0.4f);
+    CHECK(h_late > h_early + 0.3f);
+    CHECK(b_early > 20000);  // schon in den ersten Sekunden deutlich sichtbar (nicht fast schwarz)
     CHECK(b_late > b_early * 1.2);
     CHECK(ph_seen[0] > 0 && ph_seen[1] > 0 && ph_seen[2] > 0);
     CHECK(r.cycles_ - cycles0 == 1);

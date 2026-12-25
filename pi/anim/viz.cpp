@@ -81,7 +81,7 @@ void MusicViz::render(Frame &f) {
   }
   const int ringh = (int)(ring_ * 0.9f * 1024.0f * 64.0f);
   const int ringw = 28 * 64;
-  const int fl = (int)(flash_ * 40.0f), lv = (int)(in_.level * 14.0f);
+  const int fl = (int)(flash_ * 40.0f);
   for (int fc = 0; fc < 6; fc++) {
     const PanelMap &m = pm_[fc];
     const uint8_t *bn = band_ + (fc << 12);
@@ -99,7 +99,7 @@ void MusicViz::render(Frame &f) {
         // Rasterlinien zwischen den Baendern: Randpixel etwas dunkler
         if (k > 0 && (bn[k] != bn[(k + 1) & 4095] || bn[k] != bn[(k + 64) & 4095])) { r = r * 3 / 5; g = g * 3 / 5; bl = bl * 3 / 5; }
       } else {
-        r = 2 + lv / 3; g = 3 + lv / 3; bl = 8 + lv;
+        r = 0; g = 0; bl = 0;  // Hintergrund: echtes Schwarz
       }
       int dp = h - peakh[b];
       if (dp > -128 && dp < 192) { r = 255; g = 255; bl = 255; }  // Spitzenmarke, ca. 3 Pixel hoch

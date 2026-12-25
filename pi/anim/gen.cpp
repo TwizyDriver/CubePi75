@@ -236,9 +236,9 @@ void Lorenz::draw() {
   }
   for (int c = 0; c < SkinGeo::CELLS; c++) {
     const uint8_t *o = &buf_[3 * (size_t)c];
-    rgb_[3 * (size_t)c] = (uint8_t)(3 + o[0] * 0.97f);
-    rgb_[3 * (size_t)c + 1] = (uint8_t)(3 + o[1] * 0.97f);
-    rgb_[3 * (size_t)c + 2] = (uint8_t)(8 + o[2] * 0.97f);
+    rgb_[3 * (size_t)c] = (uint8_t)(o[0] * 0.97f);       // Hintergrund echtes Schwarz
+    rgb_[3 * (size_t)c + 1] = (uint8_t)(o[1] * 0.97f);
+    rgb_[3 * (size_t)c + 2] = (uint8_t)(o[2] * 0.97f);
   }
 }
 
@@ -459,8 +459,8 @@ ReactorCore::ReactorCore(const CubeLayout &layout, uint32_t seed) : SkinShow(lay
 void ReactorCore::tick(float dt) {
   const bool building = cyc_ < kBuild;
   cyc_ += dt * (building && in_.shake > 0.5f ? 4.0f : 1.0f);  // Schuetteln heizt schneller
-  if (cyc_ >= kBuild + kCritical + kPurge) { cyc_ = 0; cycles_++; heat_ = 0.12f; front_ = 1.3f; return; }
-  if (cyc_ < kBuild) heat_ = 0.12f + 0.88f * std::pow(cyc_ / kBuild, 1.4f);
+  if (cyc_ >= kBuild + kCritical + kPurge) { cyc_ = 0; cycles_++; heat_ = kHeat0; front_ = 1.3f; return; }
+  if (cyc_ < kBuild) heat_ = kHeat0 + (1.0f - kHeat0) * std::pow(cyc_ / kBuild, 1.2f);
   else if (cyc_ < kBuild + kCritical) heat_ = 1.0f;
   else {
     heat_ = 1.0f;
@@ -485,12 +485,13 @@ void ReactorCore::draw() {
     const bool cooled = ph == 2 && hgt > front_;
     if (cooled) hl = 0.10f;
     hl = clampf(hl, 0.0f, 1.0f);
-    float seam = std::pow(hl, 1.3f) * alarm;
+    const float pulse = 0.72f + 0.28f * std::sin(hgt * 7.0f - t_ * 2.6f + bk * 6.0f);  // Energie laeuft durch die Fugen
+    float seam = std::pow(hl, 0.85f) * alarm * pulse;
     const float bloom = d == 0 ? 1.0f : (d == 1 ? 0.32f : (d == 2 ? 0.07f : 0.0f));
     const int gi = (int)std::min(255.0f, seam * bloom * 255.0f);
     float r = 0, g = 0, b = 0;
     if (d >= 1) {  // Blockflaeche
-      const float metal = 36.0f + 26.0f * bk;
+      const float metal = 12.0f + 14.0f * bk;
       r = metal; g = metal + 2.0f; b = metal + 8.0f;
       const float hb = clampf((hl - 0.5f) * 2.0f, 0.0f, 1.0f) * (0.35f + 0.65f * bk) * 0.55f;
       const int hi = (int)(hb * 255.0f);
