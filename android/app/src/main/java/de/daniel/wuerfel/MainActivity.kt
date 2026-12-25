@@ -919,15 +919,6 @@ class MainActivity : Activity() {
         startActivityForResult(Intent.createChooser(i, "Firmware (Zip) wählen"), 15)
     }
 
-    private fun displayName(u: Uri): String {
-        try {
-            contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) return c.getString(0) ?: "Datei"
-            }
-        } catch (e: Exception) { }
-        return u.lastPathSegment ?: "Datei"
-    }
-
     private fun confirmFirmware(u: Uri) {
         val name = displayName(u)
         AlertDialog.Builder(this)
@@ -1200,6 +1191,7 @@ class MainActivity : Activity() {
         }
         wlanResultText.setTextColor(when (k) { "ok" -> good; "fehler" -> bad; else -> warn })
         wlanResultText.visibility = if (res.isEmpty()) View.GONE else View.VISIBLE
+        val pn = phoneNets
         wlanNote.text = when {
             pn != null -> "Die Netze hat dein Handy gesucht. Der Würfel bleibt dabei im Hotspot."
             st == "hotspot" -> "Die Liste stammt vom letzten Suchlauf des Würfels. Ohne Standort-Erlaubnis schaltet „Neu suchen“ den Hotspot für etwa 10 Sekunden ab."
@@ -1208,7 +1200,6 @@ class MainActivity : Activity() {
         wlanScanBtn.isEnabled = !phoneScanning && js.optBoolean("busy", false).not() && avail
         // Netze
         wlanNets.clear()
-        val pn = phoneNets
         if (pn != null) wlanNets.addAll(pn)
         val arr = if (pn == null) js.optJSONArray("nets") else null
         if (arr != null) for (i in 0 until arr.length()) {
@@ -1357,6 +1348,7 @@ class MainActivity : Activity() {
         checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     /** Suche mit dem WLAN-Empfänger des Handys: der Hotspot des Würfels bleibt dabei an. */
+    @Suppress("DEPRECATION")
     private fun wlanPhoneScan(userAsked: Boolean) {
         if (phoneScanning) return
         if (!hasLocPerm()) {
@@ -1370,7 +1362,6 @@ class MainActivity : Activity() {
         phoneScanning = true
         wlanScanBtn.isEnabled = false
         wlanScanBtn.text = "Suche …"
-        @Suppress("DEPRECATION")
         try { wm.startScan() } catch (e: Exception) { }   // Android drosselt das; dann gelten die letzten Ergebnisse
         ui.postDelayed({
             phoneScanning = false
