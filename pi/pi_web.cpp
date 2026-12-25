@@ -236,6 +236,11 @@ std::string Server::fw_upload(int cfd, std::string &have, size_t need) {
   const std::string part = fw_work_ + "/upload.zip.part", zip = fw_work_ + "/upload.zip";
   const int fd = open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
   if (fd < 0) return fail("Zwischenspeicher nicht beschreibbar");
+  {  // sofort melden, damit die Seite keinen alten "fertig"-Stand vom letzten Update mehr sieht
+    cube::fw::Status s0;
+    s0.phase = cube::fw::Phase::Upload; s0.pct = 0; s0.text = "Hochladen 0 %";
+    cube::fw::write_status_file(fw_status_, s0);
+  }
   struct timeval tv {15, 0};
   setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
   size_t got = 0;

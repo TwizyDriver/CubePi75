@@ -39,9 +39,10 @@ input[type=file]{width:100%;margin:6px 0;color:var(--mut)}
   <div class="bar"><i id="b"></i></div>
   <div class="mut" id="pt"></div>
 </div>
+<div class="mut" id="dbg" style="margin:8px 0;font-size:11px;opacity:.6"></div>
 <script>
 var $=function(i){return document.getElementById(i)};
-var oldVer=null,busy=false,watching=false,lostSince=0;
+var oldVer=null,busy=false,watching=false,lostSince=0,clickT=0;
 var NAMES={upload:"Hochladen",check:"Prüfen",build:"Bauen",swap:"Einsetzen",restart:"Neustart",done:"Fertig",error:"Fehler"};
 function show(s){
   $("ver").textContent="Version "+s.ver;
@@ -73,10 +74,13 @@ function poll(){
     end();
     if(lostSince)wasLost=true;
     lostSince=0;if(oldVer===null)oldVer=s.ver;
+    $("dbg").textContent="Abfrage "+new Date().toLocaleTimeString()+": "+s.phase+" "+s.pct+" %, Alter "+s.age+" s, Version "+s.ver+(watching?", beobachte":"");
+    // "fertig"/"Fehler" von einem frueheren Update (Datei liegt noch da) ist nicht unser Ergebnis: ignorieren
+    if(watching&&(s.phase==="done"||s.phase==="error")&&s.age*1000>Date.now()-clickT+2500)return;
     // Statusdatei nach dem Neustart weg (z. B. Strom aus/an), aber neue Version laeuft: das Update ist fertig
-    if(watching&&s.phase==="none"){
-      if(wasLost&&s.ver!==oldVer)s={ver:s.ver,phase:"done",pct:100,text:"Version "+s.ver,running:false,available:s.available};
-      else return;
+    if(watching&&!s.running&&s.phase!=="error"&&s.phase!=="done"){
+      if(wasLost&&s.ver!==oldVer)s={ver:s.ver,phase:"done",pct:100,text:"Version "+s.ver,running:false,available:s.available,age:0};
+      else if(s.phase==="none")return;
     }
     show(s);
   }).catch(function(){
@@ -93,7 +97,7 @@ $("file").onchange=function(){$("go").disabled=busy||!$("file").files.length};
 $("go").onclick=function(){
   var f=$("file").files[0];if(!f)return;
   if(!confirm("Firmware „"+f.name+"“ installieren? Der Würfel startet danach neu."))return;
-  busy=true;watching=true;$("go").disabled=true;$("prog").hidden=false;
+  clickT=Date.now();busy=true;watching=true;$("go").disabled=true;$("prog").hidden=false;
   $("msg").className="run";$("msg").textContent="Hochladen …";$("b").style.width="0";$("b").style.background="#e3b341";
   var x=new XMLHttpRequest();
   x.open("POST","/api/fw/up");
