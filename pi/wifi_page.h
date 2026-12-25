@@ -36,7 +36,7 @@ label.chk{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:14p
 #err{background:#5a1f1f;color:#ffd7d7;border-radius:10px;padding:10px;margin:8px 0}
 </style></head><body>
 <div style="display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px"><img src="/logo.svg" alt="CubePi75" style="height:38px;width:auto;display:block"><a href="/">◀ Steuerung</a></div>
-<div id="err" hidden>Keine Verbindung zum Würfel. Wenn du gerade ein WLAN gewählt hast, ist das normal: der Hotspot ist kurz weg.</div>
+<div id="err" hidden>Keine Verbindung zum CubePi75. Wenn du gerade ein WLAN gewählt hast, ist das normal: der Hotspot ist kurz weg.</div>
 <h1>Zustand</h1>
 <div class="card"><div id="st">…</div><div id="info"></div><div id="res"></div></div>
 <h1>Netze in Reichweite</h1>
@@ -136,7 +136,7 @@ $("fgo").onclick=function(){
     $("form").hidden=true;sel=null;
     $("res").className="run";
     $("res").textContent="Auftrag gesendet. Das Handy verliert jetzt kurz die Verbindung zum Hotspot.";
-    alert("Verbinde mit „"+ssid+"“.\n\nBei Erfolg zeigt der Würfel das grüne WLAN-Symbol, der Hotspot ist dann aus. Danach erreichst du ihn im Heimnetz unter http://Cube75.local\n\nBei einem Fehler ist der Hotspot nach etwa 20 bis 40 s wieder da. Dann das Handy neu verbinden und diese Seite öffnen: oben steht der Grund.");
+    alert("Verbinde mit „"+ssid+"“.\n\nBei Erfolg zeigt der CubePi75 das grüne WLAN-Symbol, der Hotspot ist dann aus. Danach erreichst du ihn im Heimnetz unter http://Cube75.local\n\nBei einem Fehler ist der Hotspot nach etwa 20 bis 40 s wieder da. Dann das Handy neu verbinden und diese Seite öffnen: oben steht der Grund.");
   }).catch(function(){});
 };
 $("scan").onclick=function(){

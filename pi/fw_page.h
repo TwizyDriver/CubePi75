@@ -30,7 +30,7 @@ input[type=file]{width:100%;margin:6px 0;color:var(--mut)}
 <div class="card"><div id="ver">…</div><div class="mut" id="sub"></div></div>
 <h1>Neue Firmware</h1>
 <div class="card" id="up">
-  <div class="mut">Zip-Datei der Pi-Software wählen (z. B. pitest.zip). Der Würfel baut sie selbst und zeigt den Fortschritt als Prozentzahl. Dauer: Sekunden bis wenige Minuten, bei Fehlern bleibt die alte Version.</div>
+  <div class="mut">Zip-Datei der Pi-Software wählen (z. B. pitest.zip). Der CubePi75 baut sie selbst und zeigt den Fortschritt als Prozentzahl. Dauer: Sekunden bis wenige Minuten, bei Fehlern bleibt die alte Version.</div>
   <input id="file" type="file" accept=".zip,application/zip">
   <button id="go" class="go" disabled>Hochladen und installieren</button>
 </div>
@@ -46,7 +46,7 @@ var oldVer=null,busy=false,watching=false,lostSince=0,clickT=0;
 var NAMES={upload:"Hochladen",check:"Prüfen",build:"Bauen",swap:"Einsetzen",restart:"Neustart",done:"Fertig",error:"Fehler"};
 function show(s){
   $("ver").textContent="Version "+s.ver;
-  $("sub").textContent=s.available?"":"Update-Skript fehlt auf dem Würfel";
+  $("sub").textContent=s.available?"":"Update-Skript fehlt auf dem CubePi75";
   var ph=s.phase;
   if(!watching&&!s.running)return;
   $("prog").hidden=false;
@@ -85,18 +85,18 @@ function poll(){
     show(s);
   }).catch(function(){
     end();
-    // beim Neustart ist der Würfel etwa 10 bis 30 s nicht erreichbar
+    // beim Neustart ist der CubePi75 etwa 10 bis 30 s nicht erreichbar
     if(watching){
       if(!lostSince)lostSince=Date.now();
-      $("prog").hidden=false;$("msg").className="run";$("msg").textContent="Neustart: Würfel startet neu …";
-      if(Date.now()-lostSince>120000){$("msg").className="bad";$("msg").textContent="Würfel antwortet nicht mehr. Bitte Strom aus/an und Seite neu laden.";watching=false}
+      $("prog").hidden=false;$("msg").className="run";$("msg").textContent="Neustart: CubePi75 startet neu …";
+      if(Date.now()-lostSince>120000){$("msg").className="bad";$("msg").textContent="CubePi75 antwortet nicht mehr. Bitte Strom aus/an und Seite neu laden.";watching=false}
     }
   });
 }
 $("file").onchange=function(){$("go").disabled=busy||!$("file").files.length};
 $("go").onclick=function(){
   var f=$("file").files[0];if(!f)return;
-  if(!confirm("Firmware „"+f.name+"“ installieren? Der Würfel startet danach neu."))return;
+  if(!confirm("Firmware „"+f.name+"“ installieren? Der CubePi75 startet danach neu."))return;
   clickT=Date.now();busy=true;watching=true;$("go").disabled=true;$("prog").hidden=false;
   $("msg").className="run";$("msg").textContent="Hochladen …";$("b").style.width="0";$("b").style.background="#e3b341";
   var x=new XMLHttpRequest();

@@ -41,7 +41,7 @@ button.del{color:#ff9b9b}
 #ist{min-height:1.3em;font-size:14px;margin:4px 0}
 #ist.bad{color:#ff9b9b}
 </style></head><body>
-<div id="err" hidden>Keine Verbindung zum Würfel</div>
+<div id="err" hidden>Keine Verbindung zum CubePi75</div>
 <div class="top"><img class="logo" src="/logo.svg" alt="CubePi75"><span style="font-size:14px"><a href="/firmware" style="color:#79b8ff;text-decoration:none">Firmware</a> &nbsp;·&nbsp; <a href="/wlan" style="color:#79b8ff;text-decoration:none">WLAN ▶</a></span></div>
 <div class="card"><div id="now">…</div><div id="sub"></div></div>
 <div class="row"><button id="bp">◀ Zurück</button><button id="bs">Schritt</button><button id="bn">Weiter ▶</button></div>
@@ -134,7 +134,7 @@ function show(s){
   var al=AUTO.filter(function(a){return a[0]===s.auto});
   $("av").textContent=!s.auto?"aus":("alle "+(al.length?al[0][1]:s.auto+" s"));
 }
-var MODES=[[0,"Rundum","Das Bild läuft rundherum um den ganzen Würfel."],[1,"Um die Ecke","Das Bild wird um eine Ecke gewickelt (Blick auf die obere Ecke)."],[2,"Jede Seite","Das ganze Bild steht auf jeder Fläche."],[3,"Aufrecht","Bleibt an der Schwerkraft ausgerichtet, egal wie der Würfel gedreht wird (braucht den Lagesensor)."]];
+var MODES=[[0,"Rundum","Das Bild läuft rundherum um den ganzen CubePi75."],[1,"Um die Ecke","Das Bild wird um eine Ecke gewickelt (Blick auf die obere Ecke)."],[2,"Jede Seite","Das ganze Bild steht auf jeder Fläche."],[3,"Aufrecht","Bleibt an der Schwerkraft ausgerichtet, egal wie der CubePi75 gedreht wird (braucht den Lagesensor)."]];
 var FITS=[[0,"Füllen (zuschneiden)"],[1,"Einpassen (ganzes Bild)"]];
 var FXS=[[0,"Original"],[1,"Invertiert"],[2,"Schwarzweiß"],[3,"Einfarbig"]];
 var FXI=["Farben wie im Bild.","Alle Farben umgekehrt (Negativ).","Bild in Graustufen.","Das Bild wird in der gewählten Farbe gezeigt, die Helligkeit bleibt."];
