@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "clockviz.h"
 #include "fwprogress.h"
 #include "fwstatus.h"
 #include "pi_layout.h"
@@ -77,6 +78,18 @@ int main() {
   // sanftes Nachlaufen: nach Neubeginn (kleineres pct) springt die Anzeige zurueck
   fw::Status c; c.phase = fw::Phase::Upload; c.pct = 0; a.set_status(c); a.update(16);
   CHECK(a.time() > 0);
+  // WLAN-Symbol: der Hintergrund muss schwarz sein (kein schwaches Grundleuchten), in jedem Zustand
+  for (int st = 0; st < 3; st++) {
+    NetStatus n(pi_layout::blocks);
+    n.set_state(st);
+    for (int i = 0; i < 300; i++) n.update(16);
+    Frame nf;
+    n.render(nf);
+    int dark = 0, all = W * H;
+    for (int i = 0; i < W * H; i++) dark += nf.data()[3 * i] == 0 && nf.data()[3 * i + 1] == 0 && nf.data()[3 * i + 2] == 0;
+    CHECK(dark > all / 2);          // das Symbol ist klein, der Rest ist ganz schwarz
+    CHECK(lit(nf, 60) > 500);       // und das Symbol ist da
+  }
   if (g_fail) { printf("%d Fehler\n", g_fail); return 1; }
   printf("Firmware-Update in Ordnung\n");
   return 0;

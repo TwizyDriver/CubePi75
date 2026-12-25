@@ -430,9 +430,9 @@ void NetStatus::render(Frame &f) {
         const float c1 = std::min(1.0f, std::max(0.0f, half - std::fabs(rr - rad[i]) + 0.5f)) * ang;
         if (c1 > best) { best = c1; bright = lvl[i + 1]; }
       }
-      float r = 0, g = 0, b = 3;
+      float r = 0, g = 0, b = 0;   // Hintergrund wirklich schwarz
       if (best > 0) {
-        r = col[0] * bright * best; g = col[1] * bright * best; b = col[2] * bright * best + 3;
+        r = col[0] * bright * best; g = col[1] * bright * best; b = col[2] * bright * best;
       }
       if (strike) {
         const float px = X - sx0, py = Y - sy0;
