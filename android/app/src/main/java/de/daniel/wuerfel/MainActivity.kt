@@ -629,6 +629,7 @@ class MainActivity : Activity() {
                 testBox
             ))
             addView(buildFwCard())
+            addView(buildPowerCard())
             addView(card(label("Über", 16f, textCol, true), label("CubePi75 · App-Version $version", 13f, dim)))
         }
         val back = TextView(this).apply {
@@ -996,6 +997,111 @@ class MainActivity : Activity() {
                     fwShow("Gestartet …", warn, 10)
                     ui.postDelayed({ fwPoll(System.currentTimeMillis()) }, 1200)
                 }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- Herunterfahren / Neustart des Pi
+
+    private lateinit var pwrOff: Button
+    private lateinit var pwrReboot: Button
+    private lateinit var pwrMsg: TextView
+    private var pwrAct = ""
+    private var pwrLostSince = 0L
+
+    private fun buildPowerCard(): View {
+        pwrOff = button("Herunterfahren") { confirmPower("shutdown") }
+        pwrReboot = button("Neustart") { confirmPower("reboot") }
+        pwrMsg = label("", 14f, warn).apply { visibility = View.GONE }
+        return card(
+            label("Pi herunterfahren", 16f, textCol, true),
+            label("Vor dem Trennen der Stromversorgung sauber herunterfahren (schont die SD-Karte), oder den Pi neu starten.", 12f, dim),
+            pwrOff,
+            pwrReboot,
+            pwrMsg
+        )
+    }
+
+    private fun pwrShow(msg: String, color: Int) {
+        pwrMsg.visibility = View.VISIBLE
+        pwrMsg.setTextColor(color)
+        pwrMsg.text = msg
+    }
+
+    private fun confirmPower(act: String) {
+        if (host == null) { Toast.makeText(this, "CubePi75 nicht verbunden", Toast.LENGTH_SHORT).show(); return }
+        if (pwrAct.isNotEmpty() || fwBusy) return
+        val shutdown = act == "shutdown"
+        AlertDialog.Builder(this)
+            .setTitle(if (shutdown) "Pi herunterfahren?" else "Pi neu starten?")
+            .setMessage(if (shutdown) "Der CubePi75 fährt herunter. Den Strom erst nach etwa 20 Sekunden trennen. Zum Wiedereinschalten Strom aus und an." else "Der CubePi75 startet neu (dauert etwa eine halbe Minute).")
+            .setPositiveButton(if (shutdown) "Herunterfahren" else "Neustart") { _, _ -> sendPower(act) }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private fun sendPower(act: String) {
+        val h = host ?: return
+        pwrOff.isEnabled = false
+        pwrReboot.isEnabled = false
+        pwrShow("Sende Befehl …", warn)
+        io.execute {
+            val r = request(h, "POST", "/api/power", act.toByteArray(Charsets.UTF_8), 4000)
+            var js: JSONObject? = null
+            if (r != null) js = try { JSONObject(String(r.second, Charsets.UTF_8)) } catch (e: Exception) { null }
+            val jr = js
+            ui.post {
+                if (jr != null && jr.optBoolean("ok")) {
+                    pwrAct = act
+                    pwrLostSince = 0L
+                    pwrShow(if (act == "shutdown") "Fährt herunter …" else "Startet neu …", warn)
+                    ui.postDelayed({ pwrPoll() }, 3000)
+                } else {
+                    pwrOff.isEnabled = true
+                    pwrReboot.isEnabled = true
+                    val why = when {
+                        r == null -> "Keine Verbindung zum CubePi75"
+                        r.first == 404 -> "Die Pi-Software kennt diesen Befehl noch nicht (Firmware 1.8 oder neuer einspielen)"
+                        else -> jr?.optString("error")?.takeIf { it.isNotEmpty() } ?: "Fehler ${r.first}"
+                    }
+                    pwrShow(why, bad)
+                }
+            }
+        }
+    }
+
+    private fun pwrPoll() {
+        if (pwrAct.isEmpty()) return
+        val h = host
+        io.execute {
+            val r = if (h != null) request(h, "GET", "/api/fw", null, 2500) else null
+            val alive = r != null && r.first == 200
+            ui.post {
+                if (pwrAct.isEmpty()) return@post
+                if (alive) {
+                    if (pwrLostSince != 0L && pwrAct == "reboot") {
+                        pwrAct = ""
+                        pwrOff.isEnabled = true
+                        pwrReboot.isEnabled = true
+                        pwrShow("CubePi75 läuft wieder", good)
+                        return@post
+                    }
+                } else {
+                    if (pwrLostSince == 0L) pwrLostSince = System.currentTimeMillis()
+                    if (pwrAct == "shutdown") {
+                        pwrAct = ""
+                        pwrShow("Heruntergefahren. Noch etwa 20 Sekunden warten, dann kann der Strom getrennt werden.", good)
+                        return@post
+                    }
+                    if (System.currentTimeMillis() - pwrLostSince > 120000) {
+                        pwrAct = ""
+                        pwrOff.isEnabled = true
+                        pwrReboot.isEnabled = true
+                        pwrShow("Der CubePi75 meldet sich nicht mehr. Bitte Strom aus und an.", bad)
+                        return@post
+                    }
+                }
+                ui.postDelayed({ pwrPoll() }, 2000)
             }
         }
     }

@@ -48,6 +48,11 @@ class Server {
   void set_fw(const std::string &status_file, const std::string &script, const std::string &work_dir) {
     fw_status_ = status_file; fw_script_ = script; fw_work_ = work_dir;
   }
+  // Herunterfahren/Neustart des Pi ueber die Webseite: Programm plus je ein Argument, z. B. "/bin/systemctl", "poweroff", "reboot".
+  // Leer = ohne diese Funktion. Der Befehl laeuft erst 2 s nach der Antwort, damit die Webseite sie noch bekommt.
+  void set_power(const std::string &prog, const std::string &shutdown_arg, const std::string &reboot_arg) {
+    power_prog_ = prog; power_off_ = shutdown_arg; power_reboot_ = reboot_arg;
+  }
   // Tonempfang: -1 nicht eingerichtet (Karte versteckt), 0 aus, 1 wartet auf Ton, 2 empfaengt
   void set_audio(int m) { audio_.store(m); }
 
@@ -58,6 +63,7 @@ class Server {
   std::string wlan_json() const;
   std::string wlan_post(const std::string &body);
   std::string fw_json() const;
+  std::string power_post(const std::string &body);   // POST /api/power: Koerper "shutdown" oder "reboot"
   std::string fw_upload(int cfd, std::string &have, size_t need);   // POST /api/fw/up: Zip-Datei empfangen und das Update starten
 
   int fd_ = -1;
@@ -78,6 +84,7 @@ class Server {
   std::string ip_;
   std::string net_dir_;
   std::string fw_status_, fw_script_, fw_work_;
+  std::string power_prog_, power_off_, power_reboot_;
   std::chrono::steady_clock::time_point ip_time_{};
 };
 

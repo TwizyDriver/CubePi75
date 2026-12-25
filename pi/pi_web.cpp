@@ -16,6 +16,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <algorithm>
+#include <thread>
 
 #include "web_page.h"
 #include "wifi_page.h"
@@ -200,10 +201,38 @@ constexpr size_t kMaxFwZip = 24u * 1024u * 1024u;   // die Software ist gut 1 MB
 constexpr size_t kMinFwZip = 1024;
 }  // namespace
 
+std::string Server::power_post(const std::string &body) {
+  if (power_prog_.empty() || access(power_prog_.c_str(), X_OK) != 0) return "{\"ok\":false,\"error\":\"Nicht eingerichtet\"}";
+  std::string act;
+  for (char ch : body) if (ch > ' ') act += ch;
+  std::string arg;
+  if (act == "shutdown") arg = power_off_;
+  else if (act == "reboot") arg = power_reboot_;
+  else return "{\"ok\":false,\"error\":\"Unbekannter Befehl\"}";
+  // waehrend eines Firmware-Updates nicht abschalten: halb eingespielte Dateien waeren die Folge
+  cube::fw::Status st;
+  double age = 0;
+  if (!fw_status_.empty() && cube::fw::read_status_file(fw_status_, st, age) && cube::fw::active_now(st, age))
+    return "{\"ok\":false,\"error\":\"Firmware-Update l\xC3\xA4uft gerade\"}";
+  const std::string prog = power_prog_;
+  std::thread([prog, arg]() {
+    std::this_thread::sleep_for(std::chrono::seconds(2));
+    const pid_t p = fork();
+    if (p == 0) {
+      execl(prog.c_str(), prog.c_str(), arg.c_str(), (char *)nullptr);
+      _exit(127);
+    }
+    if (p > 0) { int s; waitpid(p, &s, 0); }
+  }).detach();
+  printf("Web: %s angefordert\n", act.c_str()); fflush(stdout);
+  return "{\"ok\":true}";
+}
+
 std::string Server::fw_json() const {
   std::string j = "{\"ver\":\"" + cube::json_escape(cube::kVersion) + "\"";
   const bool avail = !fw_script_.empty() && access(fw_script_.c_str(), R_OK) == 0;
   j += std::string(",\"available\":") + (avail ? "true" : "false");
+  j += std::string(",\"power\":") + ((!power_prog_.empty() && access(power_prog_.c_str(), X_OK) == 0) ? "true" : "false");
   cube::fw::Status st;
   double age = 0;
   if (!fw_status_.empty() && cube::fw::read_status_file(fw_status_, st, age)) {
@@ -483,6 +512,8 @@ void Server::handle(int cfd) {
     send_all(cfd, reply("200 OK", "text/html; charset=utf-8", kFwPage));
   } else if (r.path == "/api/fw" && r.method == "GET") {
     send_all(cfd, reply("200 OK", kJson, fw_json()));
+  } else if (r.path == "/api/power" && r.method == "POST") {
+    send_all(cfd, reply("200 OK", kJson, power_post(body)));
   } else if (r.path == "/api/wlan" && r.method == "GET") {
     send_all(cfd, reply("200 OK", kJson, wlan_json()));
   } else if (r.path == "/api/wlan" && r.method == "POST") {

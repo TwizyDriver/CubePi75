@@ -39,6 +39,17 @@ input[type=file]{width:100%;margin:6px 0;color:var(--mut)}
   <div class="bar"><i id="b"></i></div>
   <div class="mut" id="pt"></div>
 </div>
+<div id="sys" hidden>
+<h1>System</h1>
+<div class="card">
+  <div class="mut">Den Pi sauber herunterfahren, bevor der Strom getrennt wird (schont die SD-Karte), oder neu starten.</div>
+  <div style="display:flex;gap:10px;margin:8px 0 4px">
+    <button id="pbo" class="go" style="background:#da3633;border-color:#da3633;flex:1">Herunterfahren</button>
+    <button id="pbr" style="flex:1">Neustart</button>
+  </div>
+  <div id="pm" style="font-size:16px;font-weight:600;min-height:1.3em"></div>
+</div>
+</div>
 <div class="mut" id="dbg" style="margin:8px 0;font-size:11px;opacity:.6"></div>
 <script>
 var $=function(i){return document.getElementById(i)};
@@ -46,6 +57,7 @@ var oldVer=null,busy=false,watching=false,lostSince=0,clickT=0;
 var NAMES={upload:"Hochladen",check:"Prüfen",build:"Bauen",swap:"Einsetzen",restart:"Neustart",done:"Fertig",error:"Fehler"};
 function show(s){
   $("ver").textContent="Version "+s.ver;
+  $("sys").hidden=!s.power;
   $("sub").textContent=s.available?"":"Update-Skript fehlt auf dem CubePi75";
   var ph=s.phase;
   if(!watching&&!s.running)return;
@@ -110,6 +122,37 @@ $("go").onclick=function(){
   x.onerror=function(){busy=false;watching=false;$("go").disabled=false;$("msg").className="bad";$("msg").textContent="Upload fehlgeschlagen (Verbindung weg?)"};
   x.send(f);
 };
+var pwrAct="",pwrLost=0;
+function power(act){
+  if(!confirm(act==="shutdown"?"CubePi75 jetzt herunterfahren? Danach erst nach etwa 20 s den Strom trennen.":"CubePi75 jetzt neu starten?"))return;
+  $("pbo").disabled=true;$("pbr").disabled=true;
+  $("pm").className="run";$("pm").textContent="Sende Befehl …";
+  var x=new XMLHttpRequest();x.open("POST","/api/power");x.setRequestHeader("Content-Type","text/plain");
+  x.onload=function(){
+    var r=null;try{r=JSON.parse(x.responseText)}catch(e){}
+    if(r&&r.ok){pwrAct=act;pwrLost=0;$("pm").textContent=act==="shutdown"?"Fährt herunter …":"Startet neu …"}
+    else{$("pbo").disabled=false;$("pbr").disabled=false;$("pm").className="bad";$("pm").textContent="Fehler: "+(r&&r.error?r.error:"Antwort fehlt")}
+  };
+  x.onerror=function(){$("pbo").disabled=false;$("pbr").disabled=false;$("pm").className="bad";$("pm").textContent="Keine Verbindung zum CubePi75"};
+  x.send(act);
+}
+$("pbo").onclick=function(){power("shutdown")};
+$("pbr").onclick=function(){power("reboot")};
+function pwrTick(){
+  if(!pwrAct)return;
+  var ac=window.AbortController?new AbortController():null;
+  var to=setTimeout(function(){if(ac)ac.abort()},3000);
+  fetch("/api/fw?t="+Date.now(),{cache:"no-store",signal:ac?ac.signal:undefined}).then(function(r){return r.json()}).then(function(s){
+    clearTimeout(to);
+    if(pwrLost&&pwrAct==="reboot"){pwrAct="";$("pm").className="ok";$("pm").textContent="CubePi75 läuft wieder (Version "+s.ver+")";$("pbo").disabled=false;$("pbr").disabled=false}
+  }).catch(function(){
+    clearTimeout(to);
+    if(!pwrLost)pwrLost=Date.now();
+    if(pwrAct==="shutdown"){pwrAct="";$("pm").className="ok";$("pm").textContent="Heruntergefahren. Noch etwa 20 s warten, dann kann der Strom getrennt werden."}
+    else if(Date.now()-pwrLost>120000){pwrAct="";$("pm").className="bad";$("pm").textContent="CubePi75 antwortet nicht. Bitte Strom aus/an.";$("pbo").disabled=false;$("pbr").disabled=false}
+  });
+}
+setInterval(pwrTick,2000);
 poll();setInterval(poll,1500);
 </script></body></html>
 )HTML";

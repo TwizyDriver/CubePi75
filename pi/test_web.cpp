@@ -178,6 +178,41 @@ int main() {
     fs.stop();
   }
 
+  // Herunterfahren/Neustart: ohne set_power nicht eingerichtet; mit Test-Programm "touch" pruefen, dass der Befehl nach der Antwort laeuft
+  {
+    CHECK(http(port, "POST /api/power HTTP/1.1\r\nContent-Length: 8\r\n\r\nshutdown").find("Nicht eingerichtet") != std::string::npos);
+    CHECK(http(port, "GET /api/fw HTTP/1.1\r\n\r\n").find("\"power\":false") != std::string::npos);
+    const char *off = "/tmp/test_web_pwr_off", *rb = "/tmp/test_web_pwr_reboot";
+    unlink(off); unlink(rb);
+    piweb::Server ps;
+    std::string e3;
+    CHECK(ps.start(18121, {"a"}, e3));
+    ps.set_power("/usr/bin/touch", off, rb);
+    CHECK(http(18121, "GET /api/fw HTTP/1.1\r\n\r\n").find("\"power\":true") != std::string::npos);
+    CHECK(http(18121, "POST /api/power HTTP/1.1\r\nContent-Length: 4\r\n\r\nfoo\n").find("Unbekannt") != std::string::npos);
+    CHECK(http(18121, "POST /api/power HTTP/1.1\r\nContent-Length: 0\r\n\r\n").find("Unbekannt") != std::string::npos);
+    CHECK(http(18121, "GET /api/power HTTP/1.1\r\n\r\n").find("\"ok\":true") == std::string::npos);
+    CHECK(access(off, F_OK) != 0 && access(rb, F_OK) != 0);   // bis hierhin darf nichts ausgefuehrt worden sein
+    CHECK(http(18121, "POST /api/power HTTP/1.1\r\nContent-Length: 6\r\n\r\nreboot").find("\"ok\":true") != std::string::npos);
+    CHECK(access(rb, F_OK) != 0);   // erst nach 2 s
+    for (int i = 0; i < 40 && access(rb, F_OK) != 0; i++) usleep(100000);
+    CHECK(access(rb, F_OK) == 0 && access(off, F_OK) != 0);
+    CHECK(http(18121, "POST /api/power HTTP/1.1\r\nContent-Length: 9\r\n\r\nshutdown\n").find("\"ok\":true") != std::string::npos);
+    for (int i = 0; i < 40 && access(off, F_OK) != 0; i++) usleep(100000);
+    CHECK(access(off, F_OK) == 0);
+    // laeuft gerade ein Firmware-Update, wird nicht abgeschaltet
+    const char *stf2 = "/tmp/test_web_pwrfw";
+    cube::fw::Status st2; st2.phase = cube::fw::Phase::Build; st2.pct = 10; st2.text = "Bauen";
+    CHECK(cube::fw::write_status_file(stf2, st2));
+    ps.set_fw(stf2, "/tmp/x.sh", "/tmp/test_web_fwwork");
+    unlink(off);
+    CHECK(http(18121, "POST /api/power HTTP/1.1\r\nContent-Length: 8\r\n\r\nshutdown").find("Update") != std::string::npos);
+    sleep(3);
+    CHECK(access(off, F_OK) != 0);
+    unlink(stf2); unlink(rb);
+    ps.stop();
+  }
+
   // url_decode / form_get
   CHECK(piweb::url_decode("a+b%20c%C3%BC%3A") == "a b c\xC3\xBC:");
   CHECK(piweb::url_decode("%zz%4") == "%zz%4");  // kaputte Prozentfolgen bleiben stehen

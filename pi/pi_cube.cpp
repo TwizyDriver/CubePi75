@@ -576,6 +576,7 @@ int main(int argc, char **argv) {
       char cwd[1024];
       if (getcwd(cwd, sizeof cwd)) web.set_fw(fw_file, std::string(cwd) + "/cube-update.sh", "/var/tmp/cube-fw");
     }
+    web.set_power("/bin/systemctl", "poweroff", "reboot");   // Knoepfe "Herunterfahren"/"Neustart" auf /firmware (der Dienst laeuft als root)
     if (!web.start(web_port, labels, err)) { fprintf(stderr, "Webserver: %s\n", err.c_str()); return 1; }
     const std::string ip = piweb::local_ip();
     printf("Handy-Bedienung: http://%s%s\n", ip.empty() ? "<Adresse des Pi>" : ip.c_str(), web_port == 80 ? "" : (":" + std::to_string(web_port)).c_str());
