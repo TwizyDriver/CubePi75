@@ -62,7 +62,7 @@ Beim ersten Einschalten kennt der Würfel noch kein WLAN und macht nach ein bis 
 
 1. Handy mit dem Hotspot **Cube75** verbinden. Fragt Android, ob die Verbindung ohne Internet bleiben soll: **Ja**.
 2. App öffnen. Sie findet den Würfel unter 10.42.0.1 und fragt „WLAN einrichten?“. Alternativ: Einstellungen (⚙) → **WLAN des Würfels einrichten …**
-3. Auf **Neu suchen** tippen (der Hotspot ist dabei etwa 10 Sekunden aus, das Handy verbindet sich meist von selbst neu), dein Netz antippen, Passwort eingeben, **Verbinden**. Ein verstecktes Netz: „Name selbst eingeben“.
+3. Die App sucht die Netze mit dem WLAN-Empfänger des **Handys** (der Hotspot des Würfels bleibt an). Beim ersten Mal fragt Android nach der Standort-Erlaubnis; das braucht Android für jede WLAN-Suche, der Standort wird nicht gespeichert. Der Standort (GPS) muss am Handy eingeschaltet sein. Dein Netz antippen, Passwort eingeben, **Verbinden**. Ein verstecktes Netz: „Name selbst eingeben“. Ohne Erlaubnis sucht ersatzweise der Würfel selbst (Hotspot dann etwa 10 Sekunden aus).
 4. Der Würfel verlässt den Hotspot. Handy wieder mit dem normalen WLAN verbinden. Die App sucht den Würfel selbst (auch unter http://Cube75.local erreichbar).
 
 Falsches Passwort: Nach etwa einer Minute ist der Hotspot wieder da, die App zeigt „fehler …“. Gespeicherte Netze lassen sich dort auch vergessen.

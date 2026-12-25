@@ -21,6 +21,8 @@ import android.media.projection.MediaProjectionManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.net.wifi.ScanResult
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -904,12 +906,15 @@ class MainActivity : Activity() {
     private var wlanWaitReturn = false       // Auftrag gesendet: Würfel verlässt den Hotspot, Handy muss ins Heimnetz zurück
     private var wlanLastSearch = 0L
     private var wlanTicking = false
+    private var phoneNets: List<WlanNet>? = null   // Ergebnis der Suche des Handys (null = noch nicht / nicht möglich)
+    private var phoneScanning = false
 
     private fun showWlan(on: Boolean) {
         wlanView.visibility = if (on) View.VISIBLE else View.GONE
         if (on) {
             bindToWifi()
             wlanRefresh()
+            wlanPhoneScan(false)
             if (!wlanTicking) {
                 wlanTicking = true
                 ui.postDelayed(wlanTick, 2000)
@@ -1006,13 +1011,17 @@ class MainActivity : Activity() {
         }
         wlanResultText.setTextColor(when (k) { "ok" -> good; "fehler" -> bad; else -> warn })
         wlanResultText.visibility = if (res.isEmpty()) View.GONE else View.VISIBLE
-        wlanNote.text = if (st == "hotspot")
-            "Die Liste stammt vom letzten Suchlauf. „Neu suchen“ schaltet den Hotspot für etwa 10 Sekunden ab; das Handy verbindet sich danach meist von selbst wieder."
-        else ""
-        wlanScanBtn.isEnabled = js.optBoolean("busy", false).not() && avail
+        wlanNote.text = when {
+            pn != null -> "Die Netze hat dein Handy gesucht. Der Würfel bleibt dabei im Hotspot."
+            st == "hotspot" -> "Die Liste stammt vom letzten Suchlauf des Würfels. Ohne Standort-Erlaubnis schaltet „Neu suchen“ den Hotspot für etwa 10 Sekunden ab."
+            else -> ""
+        }
+        wlanScanBtn.isEnabled = !phoneScanning && js.optBoolean("busy", false).not() && avail
         // Netze
         wlanNets.clear()
-        val arr = js.optJSONArray("nets")
+        val pn = phoneNets
+        if (pn != null) wlanNets.addAll(pn)
+        val arr = if (pn == null) js.optJSONArray("nets") else null
         if (arr != null) for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             wlanNets.add(WlanNet(o.optString("ssid"), o.optInt("sig"), o.optString("sec")))
@@ -1155,7 +1164,74 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun hasLocPerm(): Boolean =
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    /** Suche mit dem WLAN-Empfänger des Handys: der Hotspot des Würfels bleibt dabei an. */
+    private fun wlanPhoneScan(userAsked: Boolean) {
+        if (phoneScanning) return
+        if (!hasLocPerm()) {
+            if (!wlanPermDenied && (userAsked || !wlanPermAsked)) {
+                wlanPermAsked = true
+                requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 14)
+            }
+            return
+        }
+        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        phoneScanning = true
+        wlanScanBtn.isEnabled = false
+        wlanScanBtn.text = "Suche …"
+        @Suppress("DEPRECATION")
+        try { wm.startScan() } catch (e: Exception) { }   // Android drosselt das; dann gelten die letzten Ergebnisse
+        ui.postDelayed({
+            phoneScanning = false
+            wlanScanBtn.text = "Neu suchen"
+            val list = try { readPhoneNets(wm) } catch (e: SecurityException) { null }
+            if (list == null) {
+                phoneNets = null
+            } else if (list.isEmpty()) {
+                phoneNets = null
+                if (userAsked) Toast.makeText(this, "Das Handy findet keine Netze. Ist der Standort (GPS) eingeschaltet?", Toast.LENGTH_LONG).show()
+            } else {
+                phoneNets = list
+            }
+            wlanRefresh()
+        }, 3500)
+    }
+
+    private fun readPhoneNets(wm: WifiManager): List<WlanNet> {
+        val best = HashMap<String, WlanNet>()
+        @Suppress("DEPRECATION")
+        val results: List<ScanResult> = wm.scanResults ?: emptyList()
+        for (r in results) {
+            @Suppress("DEPRECATION")
+            val ssid = r.SSID ?: continue
+            if (ssid.isEmpty() || ssid == "Cube75") continue          // versteckte Netze und der Hotspot des Würfels selbst
+            if (r.frequency >= 5925) continue                          // 6 GHz kann der Pi 3B+ nicht
+            val cap = r.capabilities ?: ""
+            val enterprise = cap.contains("EAP") && !cap.contains("PSK") && !cap.contains("SAE")
+            if (enterprise) continue                                   // Firmen-WLAN mit Benutzername wird nicht unterstützt
+            val sec = when {
+                cap.contains("SAE") -> "WPA3"
+                cap.contains("PSK") -> "WPA2"
+                cap.contains("WEP") -> "WEP"
+                else -> ""
+            }
+            val sig = ((r.level + 100) * 2).coerceIn(0, 100)
+            val old = best[ssid]
+            if (old == null || old.sig < sig) best[ssid] = WlanNet(ssid, sig, sec)
+        }
+        return best.values.sortedByDescending { it.sig }
+    }
+
+    private var wlanPermAsked = false
+    private var wlanPermDenied = false
+
     private fun wlanScan() {
+        if (!wlanPermDenied) {          // normaler Weg: das Handy sucht (fragt bei Bedarf einmal nach der Standort-Erlaubnis)
+            wlanPhoneScan(true)
+            return
+        }
         val go = {
             wlanPost(form("act" to "scan")) { ok, err ->
                 if (!ok) Toast.makeText(this, err, Toast.LENGTH_LONG).show()
@@ -1929,6 +2005,11 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 14) {
+            if (hasLocPerm()) { wlanPermDenied = false; wlanPhoneScan(true) }
+            else { wlanPermDenied = true; Toast.makeText(this, "Ohne Standort-Erlaubnis sucht der Würfel selbst (Hotspot kurz aus).", Toast.LENGTH_LONG).show() }
+            return
+        }
         if (requestCode != 11) return
         val micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (micOk) {

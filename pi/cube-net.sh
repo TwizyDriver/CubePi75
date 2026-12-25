@@ -117,6 +117,16 @@ do_connect() {  # $1 = SSID, $2 = Passwort (leer = offenes Netz), $3 = "hidden" 
   set_result "verbinde $ssid"
   set_status "suche"
   stop_hotspot
+  # Das Netz kann von der App (Handy-Suche) kommen und in der Liste des Wuerfels fehlen: nach dem Abschalten
+  # des Hotspots neu suchen und bis zu 12 s warten, bis es auftaucht (bei verstecktem Netz entfaellt das).
+  if [ -z "$hid" ]; then
+    local i
+    nmcli device wifi rescan ifname "$IF" >/dev/null 2>&1
+    for i in 1 2 3 4 5 6; do
+      sleep 2
+      nmcli -t -f SSID device wifi list ifname "$IF" --rescan no 2>/dev/null | grep -qxF "$ssid" && break
+    done
+  fi
   nmcli connection delete id "$ssid" >/dev/null 2>&1   # altes Profil gleichen Namens (z. B. falsches Passwort) ersetzen
   if [ -n "$pass" ]; then
     out=$(nmcli -w 30 device wifi connect "$ssid" password "$pass" ifname "$IF" $hid 2>&1); rc=$?
