@@ -80,6 +80,8 @@ test_imu: test_imu.cpp imu.h
 test: test_fw test_map test_geo test_web test_pattern test_copy test_imu test_sand test_pacman test_holo test_eye test_cosmos test_gen test_dust test_startlogo test_bild test_audio
 	./test_fw
 	bash -n cube-update.sh
+	bash -n make_firmware.sh
+	bash ./test_update.sh
 	./test_map
 	./test_imu
 	./test_sand

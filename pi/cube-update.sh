@@ -5,7 +5,8 @@
 # Von Hand:   sudo ./cube-update.sh /pfad/zu/pitest.zip
 #
 # Ablauf (Fortschritt in /run/cube/fw_status: "PHASE PROZENT Text", siehe anim/fwstatus.h; pi_cube zeigt ihn auf dem Wuerfel):
-#   check    Zip pruefen (kein ../, enthaelt Makefile, pi_cube.cpp, anim/anim.cpp, cube-update.sh)         10..15 %
+#   check    Zip pruefen: gueltig, keine Verknuepfungen/../, nur erlaubte Dateitypen, Groesse/Platz, Pruefliste         10..15 %
+#            FIRMWARE.manifest (Produkt CubePi75, Version = Programm, SHA256 jeder Datei, keine fremden Dateien)
 #   build    Kopie des laufenden Ordners (samt obj/, bilder/, Einstellungen), geaenderte Dateien darueber, make   15..90 %
 #   swap     Ordner tauschen (alt wird <Ordner>.old)                                                         92 %
 #   restart  cube neu starten, 12 s Gesundheitspruefung; bei Fehler alten Ordner zurueck                      95 %
@@ -59,15 +60,32 @@ HB=$!
 
 [ -n "$ZIP" ] && [ -f "$ZIP" ] || fail "Keine Update-Datei"
 st check 10 "Datei pruefen"
-unzip -tq "$ZIP" >/dev/null 2>&1 || fail "Keine gueltige Zip-Datei"
+# --- Stufe 1: das Zip selbst (noch nichts entpackt) -------------------------------------------------------------------
+unzip -tq "$ZIP" >/dev/null 2>&1 || fail "Keine gueltige Zip-Datei (beschaedigt?)"
 LIST=$(unzip -Z1 "$ZIP" 2>/dev/null) || fail "Zip nicht lesbar"
+ENTRIES=$(unzip -Zl "$ZIP" 2>/dev/null | grep -E '^[-dlcbps][-rwxsStTa]{5,9} ') || fail "Zip nicht lesbar"
 if printf '%s\n' "$LIST" | grep -qE '(^|/)\.\.(/|$)|^/'; then fail "Unzulaessige Pfade im Zip"; fi
+if printf '%s\n' "$LIST" | grep -qvE '^[A-Za-z0-9._/-]+$'; then fail "Unzulaessige Zeichen in Dateinamen"; fi
+if printf '%s\n' "$ENTRIES" | grep -qvE '^[-d]'; then fail "Zip enthaelt Verknuepfungen oder Sonderdateien"; fi
+NFILES=$(printf '%s\n' "$ENTRIES" | grep -c '^-')
+TOTSZ=$(printf '%s\n' "$ENTRIES" | grep '^-' | awk '{s+=$4} END{print s+0}')
+MAXSZ=$(printf '%s\n' "$ENTRIES" | grep '^-' | awk '{if($4>m)m=$4} END{print m+0}')
+[ "$NFILES" -le 800 ] || fail "Zu viele Dateien im Zip ($NFILES)"
+[ "$MAXSZ" -le 8388608 ] || fail "Eine Datei im Zip ist groesser als 8 MB"
+[ "$TOTSZ" -le 41943040 ] || fail "Zip ist entpackt groesser als 40 MB"
+# nur Quelltext, Skripte, Bilder und Doku; keine fertigen Programme oder sonstige Dateien
+BAD=$(printf '%s\n' "$LIST" | grep -v '/$' | grep -vE '(^|/)Makefile$|(^|/)FIRMWARE\.manifest$|\.(cpp|h|sh|md|png|py|xml|svg|patch|bat)$' | head -1)
+[ -z "$BAD" ] || fail "Unzulaessige Datei im Zip: $(basename "$BAD")"
 MK=$(printf '%s\n' "$LIST" | grep -E '(^|/)Makefile$' | awk '{print gsub("/","/") " " $0}' | sort -n | head -1 | cut -d' ' -f2-)
 [ -n "$MK" ] || fail "Kein Makefile im Zip (ist das die Software des Wuerfels?)"
 PREFIX=${MK%Makefile}
-for need in pi_cube.cpp anim/anim.cpp cube-update.sh anim/version.cpp; do
-  printf '%s\n' "$LIST" | grep -qxF "${PREFIX}${need}" || fail "Im Zip fehlt $need"
+for need in pi_cube.cpp anim/anim.cpp cube-update.sh anim/version.cpp FIRMWARE.manifest; do
+  printf '%s\n' "$LIST" | grep -qxF "${PREFIX}${need}" || fail "Im Zip fehlt $need (Zip mit make_firmware.sh erstellen)"
 done
+# Platz: Kopie des laufenden Ordners + entpackter Inhalt + Reserve
+NEED_KB=$(( $(du -sk "$DIR" 2>/dev/null | cut -f1) + 2 * TOTSZ / 1024 + 51200 ))
+AVAIL_KB=$(df -Pk "$PARENT" 2>/dev/null | awk 'NR==2{print $4}')
+if [ -n "$AVAIL_KB" ] && [ "$AVAIL_KB" -lt "$NEED_KB" ]; then fail "Zu wenig Speicher: $((AVAIL_KB / 1024)) MB frei, $((NEED_KB / 1024)) MB noetig"; fi
 
 st check 12 "Entpacken"
 rm -rf "$XDIR" "$NEW"
@@ -80,6 +98,22 @@ NEWVER=$(grep -o 'kVersion = "[^"]*"' "$SRC/anim/version.cpp" | head -1 | cut -d
 OLDVER=$(grep -o 'kVersion = "[^"]*"' "$DIR/anim/version.cpp" 2>/dev/null | head -1 | cut -d'"' -f2)
 [ -n "$NEWVER" ] || fail "Keine Versionsnummer im Zip"
 log "Version alt '$OLDVER', neu '$NEWVER'"
+
+# --- Stufe 2: Pruefliste (FIRMWARE.manifest) --------------------------------------------------------------------------
+st check 14 "Pruefliste pruefen"
+MF="$SRC/FIRMWARE.manifest"
+[ "$(sed -n 1p "$MF")" = "CubePi75-Firmware 1" ] || fail "Pruefliste hat ein unbekanntes Format"
+[ "$(sed -n 2p "$MF")" = "product CubePi75" ] || fail "Diese Firmware ist nicht fuer den CubePi75"
+MFVER=$(sed -n '3s/^version //p' "$MF")
+printf '%s' "$MFVER" | grep -qE '^[0-9][0-9.]{0,3}$' || fail "Ungueltige Versionsnummer in der Pruefliste"
+[ "$MFVER" = "$NEWVER" ] || fail "Version in Pruefliste ($MFVER) und Programm ($NEWVER) verschieden"
+sed 1,3d "$MF" | LC_ALL=C sort >"$WORK/mf.want"
+( cd "$SRC" && find . -type f ! -name FIRMWARE.manifest -print | sed 's#^\./##' | LC_ALL=C sort | xargs -d '\n' sha256sum | LC_ALL=C sort ) >"$WORK/mf.have" 2>/dev/null
+if ! cmp -s "$WORK/mf.want" "$WORK/mf.have"; then
+  DIFFL=$(diff "$WORK/mf.want" "$WORK/mf.have" | grep -m1 '^[<>]' | awk '{print $3}')
+  fail "Pruefsumme stimmt nicht: ${DIFFL:-unbekannte Datei}"
+fi
+log "Pruefliste ok: Produkt CubePi75, Version $NEWVER, $NFILES Dateien, ${TOTSZ} Bytes"
 
 st build 15 "Dateien vergleichen"
 cp -a "$DIR" "$NEW" || fail "Kopieren fehlgeschlagen (Speicher voll?)"
@@ -95,6 +129,7 @@ while IFS= read -r -d '' f; do
   fi
 done < <(find "$SRC" -type f -print0)
 log "$CHANGED Dateien geaendert, Neubau komplett: $FULL"
+if [ "$CHANGED" = 0 ]; then fail "Version ${NEWVER} ist schon installiert (nichts geaendert)"; fi
 if [ "$FULL" = 1 ]; then rm -rf "$NEW/obj" "$NEW/pi_cube"; fi
 
 # Gesamtzahl der Uebersetzungsschritte schaetzen (Trockenlauf), fuer die Prozentanzeige
