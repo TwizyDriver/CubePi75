@@ -112,6 +112,125 @@ void MusicViz::render(Frame &f) {
   }
 }
 
+// ------------------------------------------------------------------- Musikkreis
+
+namespace {
+void hsv_rgb(float h, float s, float v, float &r, float &g, float &b) {
+  h = h - 360.0f * std::floor(h / 360.0f);
+  const float hh = h / 60.0f;
+  const int i = (int)hh;
+  const float f = hh - i, p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f));
+  switch (i) {
+    case 0: r = v; g = t; b = p; break;
+    case 1: r = q; g = v; b = p; break;
+    case 2: r = p; g = v; b = t; break;
+    case 3: r = p; g = q; b = v; break;
+    case 4: r = t; g = p; b = v; break;
+    default: r = v; g = p; b = q; break;
+  }
+}
+constexpr float kRingMax = 29.0f;   // groesster Radius: knapp innerhalb der Flaeche (halbe Breite 32)
+}  // namespace
+
+MusicRing::MusicRing(const CubeLayout &layout) : VizBase(layout) {
+  const float c = (FACE - 1) * 0.5f, inv = 0.70710678f;
+  for (int v = 0; v < FACE; v++)
+    for (int u = 0; u < FACE; u++) {
+      const float dx = u - c, dy = v - c;
+      // "unten" der Flaeche ist die Richtung (1,1) (kanonische Koordinaten); Winkel dazu, links/rechts gespiegelt
+      const float along = (dx + dy) * inv, across = (dx - dy) * inv;
+      const float a = std::atan2(std::fabs(across), along);   // 0 = unten, pi = oben
+      ang_[(v << 6) | u] = a / 3.14159265f;
+      rad_[(v << 6) | u] = std::sqrt(dx * dx + dy * dy);
+    }
+  for (int i = 0; i <= kBins; i++) { prof_[i] = 9.0f; pk_[i] = 9.0f; }
+}
+
+float MusicRing::radius_at(float t) const {
+  t = std::max(0.0f, std::min(1.0f, t));
+  const float x = t * kBins;
+  const int i = std::min(kBins - 1, (int)x);
+  const float f = x - i;
+  return prof_[i] + (prof_[i + 1] - prof_[i]) * f;
+}
+
+void MusicRing::update(uint32_t dt_ms) {
+  const float dt = dt_ms * 0.001f;
+  t_ += dt;
+  for (int b = 0; b < 16; b++) {
+    const float v = std::max(0.0f, std::min(1.0f, in_.bands[b]));
+    bar_[b] = v > bar_[b] ? bar_[b] + (v - bar_[b]) * std::min(1.0f, dt * 40.0f) : bar_[b] + (v - bar_[b]) * std::min(1.0f, dt * 8.0f);
+    if (bar_[b] >= peak_[b]) { peak_[b] = bar_[b]; peak_hold_[b] = 0.3f; }
+    else { peak_hold_[b] -= dt; if (peak_hold_[b] < 0) peak_[b] -= dt * 0.8f; if (peak_[b] < bar_[b]) peak_[b] = bar_[b]; }
+  }
+  const float lv = std::max(0.0f, std::min(1.0f, in_.level));
+  lvl_ += (lv - lvl_) * std::min(1.0f, dt * (lv > lvl_ ? 25.0f : 5.0f));
+  if (in_.beat_id != last_beat_) { last_beat_ = in_.beat_id; flash_ = 1; hue_ += 37; }
+  flash_ *= std::exp(-dt / 0.13f);
+  hue_ += dt * 18.0f;
+  // Ringradius je Winkel: Grundradius atmet mit der Lautstaerke, die Baender (zwischen den Mittelpunkten weich verbunden) schlagen nach aussen aus.
+  // Ohne Ton (alles 0) bleibt eine kleine ruhige Welle, damit der Ring nicht tot wirkt.
+  const float r0 = 9.0f + 3.5f * lvl_ + 1.5f * flash_;
+  const float quiet = 1.0f - std::min(1.0f, lvl_ * 12.0f);
+  for (int i = 0; i <= kBins; i++) {
+    const float t = (float)i / kBins;
+    const float x = t * 15.0f;
+    const int k = std::min(14, (int)x);
+    float f = x - k;
+    f = f * f * (3.0f - 2.0f * f);
+    const float bv = bar_[k] + (bar_[k + 1] - bar_[k]) * f;
+    const float pv = peak_[k] + (peak_[k + 1] - peak_[k]) * f;
+    const float idle = quiet * (0.9f + 0.9f * std::sin(t_ * 1.7f + t * 9.0f));
+    const float span = kRingMax - r0;
+    prof_[i] = r0 + idle + span * std::min(1.0f, bv * 1.25f);
+    pk_[i] = r0 + idle + span * std::min(1.0f, pv * 1.25f);
+  }
+}
+
+void MusicRing::render(Frame &f) {
+  uint8_t *out = f.raw();
+  // Alle sechs Flaechen zeigen dasselbe Bild in kanonischen Koordinaten: einmal rechnen, sechsmal verteilen.
+  static thread_local uint8_t img[FACE * FACE * 3];
+  const float w = 1.5f + 1.4f * flash_;
+  const float core = 0.10f + 0.5f * lvl_ + 0.5f * flash_;   // Helligkeit der Mittelscheibe
+  for (int k = 0; k < FACE * FACE; k++) {
+    const float t = ang_[k], r = rad_[k];
+    const float x = t * kBins;
+    const int i = std::min(kBins - 1, (int)x);
+    const float fr = x - i;
+    const float R = prof_[i] + (prof_[i + 1] - prof_[i]) * fr;
+    const float P = pk_[i] + (pk_[i + 1] - pk_[i]) * fr;
+    const float hue = hue_ + t * 300.0f;
+    float rr, gg, bb;
+    float val = 0, sat = 1;
+    const float amp = std::max(0.0f, std::min(1.0f, (R - 9.0f) / (kRingMax - 9.0f)));
+    if (r < R) {
+      // Flaeche innen: zum Ring hin heller, in der Mitte dunkel (die Mittelscheibe pulsiert mit dem Schlag)
+      const float q = r / R;
+      val = 0.05f + 0.30f * q * q * q * (0.4f + 0.6f * amp);
+      if (r < 5.0f) val = std::max(val, core * (1.0f - r / 5.0f));
+    }
+    const float d = std::fabs(r - R);
+    if (d < w) {
+      const float a = 1.0f - d / w;
+      val = std::max(val, a * (0.75f + 0.25f * amp));
+      sat = 1.0f - 0.3f * amp * a * a;   // starke Ausschlaege glaenzen weisslich
+    }
+    const float dp = std::fabs(r - P);
+    if (dp < 0.9f && P > R + 0.8f) { val = std::max(val, 0.9f * (1.0f - dp / 0.9f)); sat = std::min(sat, 0.5f); }   // Spitzenmarke
+    val = std::min(1.0f, val + 0.25f * flash_ * (d < w * 2.0f ? 1.0f : 0.0f));
+    hsv_rgb(hue, sat, val, rr, gg, bb);
+    img[k * 3] = clamp8((int)(rr * 255.0f)); img[k * 3 + 1] = clamp8((int)(gg * 255.0f)); img[k * 3 + 2] = clamp8((int)(bb * 255.0f));
+  }
+  for (int fc = 0; fc < 6; fc++) {
+    const PanelMap &m = pm_[fc];
+    SKIN_FACE_LOOP(m, {
+      const uint8_t *s = img + ((v << 6) | u) * 3;
+      p[0] = s[0]; p[1] = s[1]; p[2] = s[2];
+    });
+  }
+}
+
 // ------------------------------------------------------------------- Energie
 
 EnergyViz::EnergyViz(const CubeLayout &layout) : VizBase(layout) {}

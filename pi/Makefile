@@ -70,6 +70,8 @@ test_audio: test_audio.cpp pi_audio.cpp pi_audio.h $(OBJ)
 	$(CXX) $(CXXFLAGS) -Ianim -o $@ test_audio.cpp pi_audio.cpp $(OBJ) -lm -lpthread
 test_dust: test_dust.cpp $(OBJ)
 	$(CXX) $(CXXFLAGS) -Ianim -o $@ test_dust.cpp $(OBJ) -lm -lpthread
+test_ring: test_ring.cpp $(OBJ)
+	$(CXX) $(CXXFLAGS) -Ianim -o $@ test_ring.cpp $(OBJ) -lm -lpthread
 
 test_startlogo: test_startlogo.cpp $(OBJ)
 	$(CXX) $(CXXFLAGS) -Ianim -o $@ test_startlogo.cpp $(OBJ) -lm -lpthread
@@ -77,7 +79,7 @@ test_bild: test_bild.cpp $(OBJ)
 	$(CXX) $(CXXFLAGS) -Ianim -o $@ test_bild.cpp $(OBJ) -lm -lpthread
 test_imu: test_imu.cpp imu.h
 	$(CXX) $(CXXFLAGS) -o $@ test_imu.cpp -lpthread
-test: test_fw test_map test_geo test_web test_pattern test_copy test_imu test_sand test_pacman test_holo test_eye test_cosmos test_gen test_dust test_startlogo test_bild test_audio
+test: test_fw test_map test_geo test_web test_pattern test_copy test_imu test_sand test_pacman test_holo test_eye test_cosmos test_gen test_dust test_ring test_startlogo test_bild test_audio
 	./test_fw
 	bash -n cube-update.sh
 	bash -n make_firmware.sh
@@ -91,6 +93,7 @@ test: test_fw test_map test_geo test_web test_pattern test_copy test_imu test_sa
 	./test_cosmos
 	./test_gen
 	./test_dust
+	./test_ring
 	./test_startlogo
 	./test_bild
 	./test_audio
@@ -99,4 +102,4 @@ test: test_fw test_map test_geo test_web test_pattern test_copy test_imu test_sa
 	./test_web
 	./test_pattern
 clean:
-	rm -rf obj pi_cube test_map test_geo test_web test_pattern test_copy test_imu test_sand test_pacman test_holo test_eye test_cosmos test_gen test_dust test_startlogo test_bild test_audio gl_test
+	rm -rf obj pi_cube test_map test_geo test_web test_pattern test_copy test_imu test_sand test_pacman test_holo test_eye test_cosmos test_gen test_dust test_ring test_startlogo test_bild test_audio gl_test

@@ -99,6 +99,7 @@ std::unique_ptr<Animation> make_by_name(const char *n, const CubeLayout &l) {
   if (is("glasfaser")) return std::make_unique<FiberNet>(l, 7);
   if (is("reaktorkern")) return std::make_unique<ReactorCore>(l, 7);
   if (is("musik")) return std::make_unique<MusicViz>(l);
+  if (is("musikkreis")) return std::make_unique<MusicRing>(l);
   if (is("sternenstaub")) return std::make_unique<StarDust>(l, 7);
   if (is("startlogo")) return std::make_unique<StartLogo>(l);
   if (is("bild")) return std::make_unique<bild::BildAnim>(l);

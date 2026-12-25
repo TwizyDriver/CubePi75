@@ -264,7 +264,7 @@ class MainActivity : Activity() {
         Triple("schlange", "Schlange", "Spiele"), Triple("tron", "Tron", "Spiele"), Triple("zauberwuerfel", "Zauberwürfel", "Spiele"),
         Triple("hologramm", "Hologramm", "Hologramme"), Triple("holoformen", "Holo-Formen", "Hologramme"),
         Triple("holoraster", "Holo-Raster", "Hologramme"), Triple("startlogo", "Startlogo", "Hologramme"), Triple("reaktorkern", "Reaktorkern", "Hologramme"),
-        Triple("bild", "Eigene Bilder", "Bilder"), Triple("musik", "Musik", "Licht"), Triple("lichterkette", "Lichterkette", "Licht"), Triple("zuckerstange", "Zuckerstange", "Licht"),
+        Triple("bild", "Eigene Bilder", "Bilder"), Triple("musik", "Musik", "Licht"), Triple("musikkreis", "Musikkreis", "Licht"), Triple("lichterkette", "Lichterkette", "Licht"), Triple("zuckerstange", "Zuckerstange", "Licht"),
         Triple("feuerwerk", "Feuerwerk", "Licht"), Triple("plasmakugel", "Plasmakugel", "Licht")
     ).associate { it.first to (it.second to it.third) }
 

@@ -44,6 +44,26 @@ class MusicViz : public VizBase {
   uint8_t pal_[256][3];
 };
 
+// Musikkreis: auf jeder Flaeche derselbe bunte Ring. Die 16 Frequenzbaender schlagen als Zacken nach aussen aus (Bass unten, Hoehen oben,
+// links/rechts gespiegelt), der Farbton laeuft mit dem Winkel und dreht sich, jeder Schlag laesst den Ring aufblitzen und den Farbton springen.
+// Ohne Ton bleibt ein ruhig atmender Regenbogenring stehen.
+class MusicRing : public VizBase {
+ public:
+  explicit MusicRing(const CubeLayout &layout);
+  const char *name() const override { return "Musikkreis"; }
+  void update(uint32_t dt_ms) override;
+  void render(Frame &f) override;
+  float radius_at(float t) const;   // Ringradius in Pixeln bei Winkelposition t (0 = unten, 1 = oben), fuer Tests
+  static constexpr int kBins = 128;
+
+ private:
+  float bar_[16] = {}, peak_[16] = {}, peak_hold_[16] = {};
+  float lvl_ = 0, flash_ = 0, hue_ = 0, t_ = 0;
+  uint32_t last_beat_ = 0;
+  float prof_[kBins + 1], pk_[kBins + 1];   // je Winkel: Ringradius und Spitzenmarke
+  float ang_[FACE * FACE], rad_[FACE * FACE];  // je Pixel (kanonisch): Winkelposition 0..1 und Abstand von der Mitte
+};
+
 class EnergyViz : public VizBase {
  public:
   explicit EnergyViz(const CubeLayout &layout);
