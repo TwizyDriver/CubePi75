@@ -1,0 +1,320 @@
+diff --git a/README.md b/README.md
+index cb95974..cb11dc5 100644
+--- a/README.md
++++ b/README.md
+@@ -529,6 +529,21 @@ processes. Also when you see wildly changing refresh frequencies with
+ You trade a slightly slower refresh rate and display brightness for less
+ visible flicker situations.
+ 
++```
++--led-limit-refresh-per-row : With --led-limit-refresh, give every row its own time slot.
++```
++
++By default, the waiting time that `--led-limit-refresh` adds is spent once at
++the end of every frame, i.e. as one dark gap per frame. With
++`--led-limit-refresh-per-row`, the frame time is divided by the number of rows
++and the waiting time is spent between the rows instead. The total frame time is
++the same, but the dark time is spread evenly over the whole frame, which can
++look more even on panels where the one-gap-per-frame variant is visible as a
++faint flicker at the refresh rate. If the rows can't keep up with their slot,
++this simply behaves as if there were no limit. Choose the limit below the
++slowest refresh rate seen with `--led-show-refresh`, as described above.
++`--led-no-busy-waiting` is honored here as well. Not used with the Pi 5 backends.
++
+ For this to calibrate, run your program for a while with --led-show-refresh
+ and watch the line that shows the current refresh rate and minimum refresh
+ rate observed. So wait a while until that value doesn't
+diff --git a/include/led-matrix-c.h b/include/led-matrix-c.h
+index 438b687..012892f 100644
+--- a/include/led-matrix-c.h
++++ b/include/led-matrix-c.h
+@@ -158,6 +158,11 @@ struct RGBLedMatrixOptions {
+    * processes when waiting and renders single core boards more responsive.
+    */
+   bool disable_busy_waiting;     /* Corresponding flag: --led-busy-waiting */
++
++  /* With limit_refresh_rate_hz: give every row its own time slot instead of
++   * one pause per frame (more even brightness).
++   */
++  bool limit_refresh_per_row;    /* Corresponding flag: --led-limit-refresh-per-row */
+ };
+ 
+ /**
+diff --git a/include/led-matrix.h b/include/led-matrix.h
+index 044e8d2..a844909 100644
+--- a/include/led-matrix.h
++++ b/include/led-matrix.h
+@@ -159,6 +159,12 @@ public:
+     // Sleep instead of busy wait to free CPU cycles but get slightly less
+     // accurate frame timing.
+     bool disable_busy_waiting;   // Flag: --led-busy-waiting
++
++    // Together with limit_refresh_rate_hz: instead of one pause at the end of
++    // every frame, give every row its own time slot. This spreads the waiting
++    // time evenly over the frame, which gives a more even brightness.
++    // Ignored if limit_refresh_rate_hz is not set.
++    bool limit_refresh_per_row;  // Flag: --led-limit-refresh-per-row
+   };
+ 
+   // Factory to create a matrix. Additional functionality includes dropping
+diff --git a/lib/framebuffer-internal.h b/lib/framebuffer-internal.h
+index 01e52c7..551f1b3 100644
+--- a/lib/framebuffer-internal.h
++++ b/lib/framebuffer-internal.h
+@@ -23,6 +23,8 @@
+ #include "hardware-mapping.h"
+ #include "../include/graphics.h"
+ 
++#include "row-pacing.h"
++
+ namespace rgb_matrix {
+ class GPIO;
+ class PinPulser;
+@@ -119,7 +121,9 @@ public:
+   }
+   uint8_t brightness() { return brightness_; }
+ 
+-  void DumpToMatrix(GPIO *io, int pwm_bits_to_show);
++  // pacing != NULL: every double-row gets a fixed time slot (see row-pacing.h).
++  void DumpToMatrix(GPIO *io, int pwm_bits_to_show,
++                    const RowPacing *pacing = NULL);
+ 
+   void Serialize(const char **data, size_t *len) const;
+   bool Deserialize(const char *data, size_t len);
+diff --git a/lib/framebuffer.cc b/lib/framebuffer.cc
+index df51007..4caf95b 100644
+--- a/lib/framebuffer.cc
++++ b/lib/framebuffer.cc
+@@ -18,6 +18,7 @@
+ // to manipulate the content.
+ 
+ #include "framebuffer-internal.h"
++#include "row-pacing.h"
+ 
+ #include <algorithm>
+ #include <assert.h>
+@@ -929,7 +930,8 @@ void Framebuffer::CopyFrom(const Framebuffer *other) {
+   memcpy(bitplane_buffer_, other->bitplane_buffer_, buffer_size_);
+ }
+ 
+-void Framebuffer::DumpToMatrix(GPIO *io, int pwm_low_bit) {
++void Framebuffer::DumpToMatrix(GPIO *io, int pwm_low_bit,
++                               const RowPacing *pacing) {
+   if (Rp1RioIsActive()) {
+     Rp1RioDumpFramebuffer(this, pwm_low_bit);
+     return;
+@@ -968,6 +970,11 @@ void Framebuffer::DumpToMatrix(GPIO *io, int pwm_low_bit) {
+   const int slowdown_data = io->slowdown_data();
+   const int slowdown_clock = io->slowdown_clock();
+ 
++  // Row pacing (--led-limit-refresh-per-row): start time of the previous row.
++  // Kept across frames, so that the slots continue seamlessly.
++  static uint32_t row_grid_us = 0;
++  static bool row_grid_valid = false;
++
+   const uint8_t half_double = double_rows_/2;
+   for (uint8_t row_loop = 0; row_loop < double_rows_; ++row_loop) {
+     uint8_t d_row;
+@@ -1007,6 +1014,25 @@ void Framebuffer::DumpToMatrix(GPIO *io, int pwm_low_bit) {
+       // OE of the previous row-data must be finished before strobe.
+       sOutputEnablePulser->WaitPulseFinished();
+ 
++      if (pacing && b == start_bit) {
++        // The remaining dark time of the slot is spent here, between two rows.
++        const uint32_t now = GetMicrosecondCounter();
++        const uint32_t start = row_grid_valid
++          ? NextRowStart(row_grid_us, pacing->slot_us, now) : now;
++        const int32_t wait_us = (int32_t)(start - now);
++        if (wait_us > 0) {
++          if (pacing->busy_wait) {
++            while ((int32_t)(GetMicrosecondCounter() - start) < 0) {
++              // busy wait. We have our dedicated core, so ok to burn cycles.
++            }
++          } else {
++            SleepMicroseconds(wait_us);
++          }
++        }
++        row_grid_us = start;  // the slot grid, not the actual time: no drift
++        row_grid_valid = true;
++      }
++
+       // Setting address and strobing needs to happen in dark time.
+       row_setter_->SetRowAddress(io, d_row);
+ 
+diff --git a/lib/led-matrix-c.cc b/lib/led-matrix-c.cc
+index f68a6d6..f0c64a3 100644
+--- a/lib/led-matrix-c.cc
++++ b/lib/led-matrix-c.cc
+@@ -89,6 +89,7 @@ static struct RGBLedMatrix *led_matrix_create_from_options_optional_edit(
+     OPT_COPY_IF_SET(panel_type);
+     OPT_COPY_IF_SET(limit_refresh_rate_hz);
+     OPT_COPY_IF_SET(disable_busy_waiting);
++    OPT_COPY_IF_SET(limit_refresh_per_row);
+ #undef OPT_COPY_IF_SET
+   }
+ 
+@@ -139,6 +140,7 @@ static struct RGBLedMatrix *led_matrix_create_from_options_optional_edit(
+     ACTUAL_VALUE_BACK_TO_OPT(panel_type);
+     ACTUAL_VALUE_BACK_TO_OPT(limit_refresh_rate_hz);
+     ACTUAL_VALUE_BACK_TO_OPT(disable_busy_waiting);
++    ACTUAL_VALUE_BACK_TO_OPT(limit_refresh_per_row);
+ #undef ACTUAL_VALUE_BACK_TO_OPT
+   }
+ 
+diff --git a/lib/led-matrix.cc b/lib/led-matrix.cc
+index 0b462de..5506632 100644
+--- a/lib/led-matrix.cc
++++ b/lib/led-matrix.cc
+@@ -34,6 +34,7 @@
+ #include "rp1/rp1_rio_backend.h"
+ #include "thread.h"
+ #include "framebuffer-internal.h"
++#include "row-pacing.h"
+ #include "multiplex-mappers-internal.h"
+ 
+ // C wrapper to reset global GPIO bookkeeping from external callers.
+@@ -135,10 +136,12 @@ class RGBMatrix::Impl::UpdateThread : public Thread {
+ public:
+   UpdateThread(GPIO *io, FrameCanvas *initial_frame,
+                int pwm_dither_bits, bool show_refresh,
+-               int limit_refresh_hz, bool allow_busy_waiting)
++               int limit_refresh_hz, bool allow_busy_waiting,
++               bool limit_per_row)
+     : io_(io), show_refresh_(show_refresh),
+       target_frame_usec_(limit_refresh_hz < 1 ? 0 : 1e6/limit_refresh_hz),
+       allow_busy_waiting_(allow_busy_waiting),
++      limit_per_row_(limit_per_row && target_frame_usec_ > 0),
+       running_(true),
+       current_frame_(initial_frame), next_frame_(NULL),
+       requested_frame_multiple_(1) {
+@@ -181,7 +184,8 @@ public:
+       const uint32_t start_time_us = GetMicrosecondCounter();
+ 
+       current_frame_->framebuffer()
+-        ->DumpToMatrix(io_, start_bit_[low_bit_sequence % 4]);
++        ->DumpToMatrix(io_, start_bit_[low_bit_sequence % 4],
++                       limit_per_row_ ? RowPacingFor(current_frame_) : NULL);
+ 
+       // SwapOnVSync() exchange.
+       {
+@@ -214,7 +218,7 @@ public:
+       ++frame_count;
+       ++low_bit_sequence;
+ 
+-      if (target_frame_usec_) {
++      if (target_frame_usec_ && !limit_per_row_) {  // per-row: already paced
+         if (allow_busy_waiting_) {
+           while ((GetMicrosecondCounter() - start_time_us) < target_frame_usec_) {
+             // busy wait. We have our dedicated core, so ok to burn cycles.
+@@ -267,6 +271,16 @@ private:
+   const bool show_refresh_;
+   const uint32_t target_frame_usec_;
+   const bool allow_busy_waiting_;
++  const bool limit_per_row_;  // --led-limit-refresh-per-row
++
++  // Time slot for every row (see row-pacing.h). NULL if there is nothing to pace.
++  const RowPacing *RowPacingFor(FrameCanvas *frame) {
++    const int rows = frame->framebuffer()->double_rows();
++    pacing_.slot_us = rows > 0 ? target_frame_usec_ / rows : 0;
++    pacing_.busy_wait = allow_busy_waiting_;
++    return pacing_.slot_us > 0 ? &pacing_ : NULL;
++  }
++  RowPacing pacing_;
+   uint32_t start_bit_[4];
+ 
+   Mutex running_mutex_;
+@@ -341,10 +355,11 @@ RGBMatrix::Options::Options() :
+   limit_refresh_rate_hz(0),
+ #endif
+ #ifdef DISABLE_BUSY_WAITING
+-    disable_busy_waiting(true)
++    disable_busy_waiting(true),
+ #else
+-    disable_busy_waiting(false)
++    disable_busy_waiting(false),
+ #endif
++    limit_refresh_per_row(false)
+ {
+   // Nothing to see here.
+ }
+@@ -376,6 +391,7 @@ static void PrintOptions(const RGBMatrix::Options &o) {
+   P_STR(panel_type);
+   P_INT(limit_refresh_rate_hz);
+   P_BOOL(disable_busy_waiting);
++  P_BOOL(limit_refresh_per_row);
+ #undef P_INT
+ #undef P_STR
+ #undef P_BOOL
+@@ -503,7 +519,8 @@ bool RGBMatrix::Impl::StartRefresh() {
+     updater_ = new UpdateThread(io_, active_, params_.pwm_dither_bits,
+                                 params_.show_refresh_rate,
+                                 params_.limit_refresh_rate_hz,
+-                                !params_.disable_busy_waiting);
++                                !params_.disable_busy_waiting,
++                                params_.limit_refresh_per_row);
+     // If we have multiple processors, the kernel
+     // jumps around between these, creating some global flicker.
+     // So let's tie it to the last CPU available.
+diff --git a/lib/options-initialize.cc b/lib/options-initialize.cc
+index f8dc9a4..9692e5e 100644
+--- a/lib/options-initialize.cc
++++ b/lib/options-initialize.cc
+@@ -202,6 +202,10 @@ static bool FlagInit(int &argc, char **&argv,
+       if (ConsumeIntFlag("row-addr-type", it, end,
+                          &mopts->row_address_type, &err))
+         continue;
++      // Needs to come before "limit-refresh": flags are matched by prefix.
++      if (ConsumeBoolFlag("limit-refresh-per-row", it,
++                          &mopts->limit_refresh_per_row))
++        continue;
+       if (ConsumeIntFlag("limit-refresh", it, end,
+                          &mopts->limit_refresh_rate_hz, &err))
+         continue;
+@@ -365,6 +369,8 @@ void PrintMatrixFlags(FILE *out, const RGBMatrix::Options &d,
+           "\t--led-%sshow-refresh        : %show refresh rate.\n"
+           "\t--led-limit-refresh=<Hz>  : Limit refresh rate to this frequency in Hz. Useful to keep a\n"
+           "\t                            constant refresh rate on loaded system. 0=no limit. Default: %d\n"
++          "\t--led-limit-refresh-per-row: With --led-limit-refresh: give every row its own time slot\n"
++          "\t                            instead of one pause per frame (more even brightness).\n"
+           "\t--led-%sinverse             "
+           ": Switch if your matrix has inverse colors %s.\n"
+           "\t--led-rgb-sequence        : Switch if your matrix has led colors "
+diff --git a/lib/row-pacing.h b/lib/row-pacing.h
+new file mode 100644
+index 0000000..573aaf8
+--- /dev/null
++++ b/lib/row-pacing.h
+@@ -0,0 +1,33 @@
++// Row pacing for --led-limit-refresh-per-row.
++//
++// With --led-limit-refresh alone, the update thread waits once at the end of every frame.
++// That is one dark gap per frame. With row pacing, every double-row gets a fixed time slot
++// (frame time / number of double-rows), so the waiting time is spread evenly over the frame
++// and the brightness no longer depends on how long clocking out the data took.
++#ifndef RPI_RGBMATRIX_ROW_PACING_H
++#define RPI_RGBMATRIX_ROW_PACING_H
++
++#include <stdint.h>
++
++namespace rgb_matrix {
++namespace internal {
++
++struct RowPacing {
++  uint32_t slot_us;  // wanted distance between two row starts
++  bool busy_wait;    // false: sleep for the bulk of the time (see --led-busy-waiting)
++};
++
++// 'grid' is the (microsecond) start time of the previous row, 'slot' the wanted
++// distance between two row starts. Returns the time at which the next row has to start.
++// If we are already more than one slot too late (stall, or rows that can't keep up with
++// the slot), the grid restarts from 'now' instead of trying to catch up.
++// All arithmetic is modulo 2^32 (the microsecond counter wraps).
++inline uint32_t NextRowStart(uint32_t grid, uint32_t slot, uint32_t now) {
++  const uint32_t target = grid + slot;
++  const int32_t late = (int32_t)(now - target);
++  return (late > (int32_t)slot) ? now : target;
++}
++
++}  // namespace internal
++}  // namespace rgb_matrix
++#endif

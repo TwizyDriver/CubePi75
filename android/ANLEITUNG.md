@@ -1,0 +1,57 @@
+# CubePi75-App (Android)
+
+Fernbedienung für CubePi75, den LED-Würfel. Sie spricht dieselbe Schnittstelle wie die Webseite des Pi.
+
+**Funktionen**
+- Findet CubePi75 selbst im WLAN (probiert die gespeicherte Adresse, 192.168.178.59, Cube75.local, 10.42.0.1 und dann alle Adressen des Handy-Netzes). Von Hand eintragbar.
+- Liste aller Animationen und GL-Shader mit Suchfeld, Antippen = starten, Zurück/Weiter
+- Helligkeit, automatischer Wechsel (Aus, 10 s, 30 s, 1 min, 5 min)
+- Schalter für den Lagesensor (IMU)
+- Ton vom Handy an CubePi75 senden (UDP, Port 9876): entweder der Ton, der gerade auf dem Handy läuft (Spotify, YouTube …), oder das Mikrofon
+
+Nicht getestet: Der Code wurde ohne Android-SDK geschrieben und nie gebaut oder gestartet. Falls der Build Fehler meldet, die Meldung an Claude schicken.
+
+## 1. Android Studio installieren (einmalig, am PC)
+1. https://developer.android.com/studio → Android Studio herunterladen und installieren (alle Vorgaben beibehalten, es bringt Java und das Android-SDK mit).
+2. Beim ersten Start den Einrichtungsassistenten durchlaufen lassen (lädt das SDK, einige GB).
+
+## 2. Projekt öffnen und APK bauen
+1. Die Zip `WuerfelApp.zip` entpacken, zum Beispiel nach `C:\WuerfelApp`.
+2. Android Studio: **Open** → den Ordner `WuerfelApp` wählen → "Trust Project".
+3. Warten, bis unten die Synchronisierung ("Gradle sync") fertig ist. Fragt Android Studio nach dem Nachladen von "Android SDK Platform 34" oder einem Update des Gradle-Plugins: Installieren bzw. "Update" bestätigen.
+4. Menü **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+5. Unten erscheint "APK(s) generated successfully" → **locate**. Die Datei heißt `app-debug.apk` (Ordner `app\build\outputs\apk\debug`).
+
+## 3. APK aufs Handy
+1. `app-debug.apk` aufs Handy kopieren (USB-Kabel, Google Drive oder per Mail an dich selbst).
+2. Auf dem Handy die Datei antippen. Android fragt nach "Installation aus unbekannten Quellen": für die App, mit der du die Datei öffnest (z. B. Dateien oder Chrome), erlauben, dann installieren.
+3. App "CubePi75" öffnen. Handy muss im selben WLAN wie der Pi sein.
+
+## Ton vom Handy
+- Am Pi muss der Dienst mit `--audio-udp 9876` laufen (ist bei dir schon so).
+- In der App den Schalter "Ton an CubePi75 senden" einschalten. Beim ersten Mal fragt Android nach Mikrofon und Benachrichtigungen (nötig, damit Android die Tonaufnahme erlaubt) und dann nach der Bildschirmaufnahme: Diese Freigabe ist nur der Weg, den Ton abzugreifen, es wird **kein Bild** aufgenommen, nur Ton.
+- Apps, die das Mitschneiden ihres Tons sperren (z. B. manche Streaming-Dienste mit DRM), liefern Stille. Dann "Mikrofon statt Handy-Ton" nehmen.
+- Handy-Ton geht ab Android 10. Beenden: Schalter aus oder "Stopp" in der Benachrichtigung.
+- Der Ton am Handy bleibt hörbar. Wenn das Handy stumm ist, kommt je nach Gerät auch bei CubePi75 nichts an.
+
+## Aufbau (falls du etwas ändern willst)
+- `app/src/main/java/de/daniel/wuerfel/MainActivity.kt`: Oberfläche, Suche, Steuerung
+- `.../AudioService.kt`: Tonaufnahme und UDP-Versand (Paket "AUD1" + 320 Samples, 16 kHz mono, alle 20 ms, wie `tools/cube_audio.py`)
+- Schnittstelle des Pi: `/api/state`, `/api/list`, `/api/set?anim=..&next=1&prev=1&bright=..&auto=..&imu=..&audio=..`
+
+## Bedienung ab Version 1.3
+
+- Hauptseite: oben die Karte "Läuft gerade" mit Zurück/Weiter, Helligkeit und automatischem Wechsel, darunter der Musik-Schalter, darunter die Animationen als Kacheln.
+- Kategorien und Favoriten: oben in der Kachelliste wählen. Eine Kachel lange drücken, um sie als Favorit zu merken oder wieder zu entfernen. Die Favoriten werden nur auf dem Handy gespeichert.
+- Das Zahnrad oben rechts öffnet die Einstellungen: Verbindung und Suche, Lagesensor, Mikrofon-Modus, Test- und Kalibriermuster, Version.
+- Neue Animationen am Würfel erscheinen ohne Schönnamen unter "Weitere". Namen und Kategorien stehen im Quelltext in `MainActivity.kt` (`catalog`, `shaderTitles`).
+
+## Eigene Bilder (ab Version 1.4)
+
+- Auf der Hauptseite erscheint die Karte "Eigene Bilder" (nur, wenn die Software auf CubePi75 aktuell ist). "Galerie öffnen" zeigt alle gespeicherten Bilder.
+- Oben in der Galerie wählst du vor dem Hochladen die Darstellung und die Anpassung, optional einen Namen, dann "Bild oder GIF hinzufügen". Mehrere Bilder auf einmal gehen auch; dann gilt der Dateiname als Name.
+- Ein Bild antippen zeigt es auf dem Würfel. Darunter lassen sich Darstellung (Standard, Vertex, Flat, Horizon) und Anpassung (Füllen, Einpassen) später ändern, außerdem Umbenennen und Löschen.
+- Darstellungen: Rundum läuft rundherum über den ganzen Würfel, Um die Ecke wickelt das Bild um eine Ecke, Jede Seite zeigt das ganze Bild auf jeder Fläche, Aufrecht bleibt an der Schwerkraft ausgerichtet (braucht den Lagesensor).
+- Farbe (ab Version 1.5): Original, Invertiert, Schwarzweiß oder Einfarbig (das Bild wird in einer Farbe deiner Wahl gezeigt, die Helligkeit bleibt). Das lässt sich auch später für jedes Bild ändern.
+- Fotos werden auf dem Handy auf höchstens 256 Pixel verkleinert. GIFs gehen unverändert an den Würfel (bis 12 MB) und laufen mit ihren Bilddauern.
+- Die Bilder liegen auf dem Pi im Ordner `~/pitest/bilder/` und sind auch über die Webseite des Würfels erreichbar.

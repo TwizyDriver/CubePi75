@@ -1,0 +1,76 @@
+// Kleiner Webserver fuer die Handy-Bedienung des Wuerfels auf dem Pi. Gleiche Schnittstelle wie beim ESP
+// (/, /api/list, /api/state, POST /api/set?anim=..&next=1&prev=1&bright=0..255&auto=Sekunden), damit dieselbe Webseite laeuft.
+// Ein Thread nimmt Verbindungen an, je Verbindung ein kurzer Thread. Die Hauptschleife holt Auftraege mit poll() ab und
+// meldet ihren Zustand mit publish(). Nur POSIX-Sockets, ohne weitere Bibliotheken.
+#pragma once
+#include <atomic>
+#include <chrono>
+#include <cerrno>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "webctl.h"
+
+namespace piweb {
+
+struct Request {
+  std::string method, path, query;
+};
+// Liest die erste Zeile einer HTTP-Anfrage ("GET /api/state?x=1 HTTP/1.1"). false bei Muell.
+bool parse_request_line(const std::string &head, Request &r);
+
+// Formulardaten (application/x-www-form-urlencoded): %XX und + dekodieren, Feld holen
+std::string url_decode(const std::string &s);
+bool form_get(const std::string &body, const char *key, std::string &out);
+
+// Erste IPv4-Adresse einer Schnittstelle ausser lo (fuer die Anzeige auf der Webseite), "" wenn keine.
+std::string local_ip();
+
+class Server {
+ public:
+  ~Server() { stop(); }
+  // Port binden und Thread starten. Binden passiert hier, also VOR dem Start der Matrix-Bibliothek aufrufen: sie gibt danach
+  // die Root-Rechte ab, Port 80 bliebe sonst verwehrt (ein bereits offener Port bleibt dabei erhalten).
+  bool start(int port, const std::vector<std::string> &names, std::string &err);
+  void stop();
+  bool running() const { return fd_ >= 0; }
+  // Offene Auftraege der Webseite holen (true, wenn welche da waren).
+  bool poll(cube::WebCmd &out);
+  void publish(int anim, int bright, int auto_s, float fps, const char *status);
+  // Ordner der Dateien von cube-net.sh (net_status, net_result, wifi_list, wifi_saved, net_request), z. B. /run/cube. Leer = keine WLAN-Seite.
+  void set_net_dir(const std::string &d) { net_dir_ = d; }
+  // Zustand des Lagesensor-Schalters fuer die Webseite: -1 = ohne --imu gestartet (Karte wird nicht gezeigt), 0 = aus, 1 = an, 2 = Sensor beim Start nicht gefunden, 3 = an, aber der Sensor liefert gerade keine Werte
+  void set_imu(int m) { imu_.store(m); }
+  // Tonempfang: -1 nicht eingerichtet (Karte versteckt), 0 aus, 1 wartet auf Ton, 2 empfaengt
+  void set_audio(int m) { audio_.store(m); }
+
+ private:
+  void accept_loop();
+  void handle(int cfd);
+  std::string state_body();
+  std::string wlan_json() const;
+  std::string wlan_post(const std::string &body);
+
+  int fd_ = -1;
+  std::thread th_;
+  std::atomic<bool> stop_{false};
+  std::atomic<int> active_{0};
+  std::atomic<int> imu_{-1};
+  std::atomic<int> audio_{-1};
+  std::mutex mu_;
+  cube::WebCmd pending_;
+  int anim_ = 0, bright_ = 0, auto_s_ = 0;
+  float fps_ = 0;
+  std::string status_;
+  std::string list_json_;
+  int count_ = 0;
+  int bild_idx_ = -1;   // Index der Animation "bild" in der Liste (-1: gibt es nicht)
+  unsigned list_id_ = 0;  // Kennung der Animationsliste (Hash), die Webseite laedt die Liste neu, wenn sie sich aendert
+  std::string ip_;
+  std::string net_dir_;
+  std::chrono::steady_clock::time_point ip_time_{};
+};
+
+}  // namespace piweb

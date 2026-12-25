@@ -1,0 +1,1558 @@
+package de.daniel.wuerfel
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.graphics.Typeface
+import android.media.ExifInterface
+import android.media.projection.MediaProjectionManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.OpenableColumns
+import android.text.Editable
+import android.text.InputFilter
+import android.text.InputType
+import android.text.TextUtils
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.HorizontalScrollView
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.net.Inet4Address
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Fernbedienung für den LED-Würfel (Raspberry Pi, pi_cube --web).
+ * Sie spricht dieselbe Schnittstelle wie die Webseite: /api/state, /api/list, /api/set?...
+ * Der Würfel wird im WLAN gesucht (Port 80, Antwort von /api/state); Ton vom Handy geht per UDP an Port 9876.
+ */
+class MainActivity : Activity() {
+
+    private companion object { var splashDone = false }
+
+    private val bg = Color.rgb(14, 16, 22)
+    private val panel = Color.rgb(26, 28, 40)
+    private val good = Color.rgb(70, 210, 120)
+    private val warn = Color.rgb(255, 176, 32)
+    private val bad = Color.rgb(255, 80, 90)
+    private val accent = Color.rgb(176, 80, 255)
+    private val textCol = Color.rgb(230, 230, 240)
+    private val dim = Color.rgb(140, 140, 160)
+
+    private val io = Executors.newFixedThreadPool(3)
+    private val ui = Handler(Looper.getMainLooper())
+
+    private var host: String? = null
+    private var searching = false
+    private var polling = false
+
+    private val names = ArrayList<String>()
+    private var curAnim = -1
+    private var listId = -1
+    private var filter = ""
+
+    private var guard = false                 // true, solange die Oberfläche vom Würfel-Zustand gesetzt wird
+    private var seekTouching = false
+    private var autoSeconds = -1
+
+    private lateinit var statusText: TextView
+    private lateinit var hostEdit: EditText
+    private lateinit var seek: SeekBar
+    private lateinit var seekLabel: TextView
+    private lateinit var autoButtons: List<Pair<Int, TextView>>
+    private lateinit var imuSwitch: Switch
+    private lateinit var imuInfo: TextView
+    private lateinit var musicSwitch: Switch
+    private lateinit var micBox: CheckBox
+    private lateinit var musicInfo: TextView
+    private lateinit var musicHint: TextView
+    private lateinit var levelBar: ProgressBar
+    private lateinit var nowName: TextView
+    private lateinit var nowSub: TextView
+    private lateinit var dot: View
+    private lateinit var topStatus: TextView
+    private lateinit var filterEdit: EditText
+    private lateinit var chipRow: LinearLayout
+    private lateinit var gridBox: LinearLayout
+    private lateinit var hintText: TextView
+    private lateinit var testBox: LinearLayout
+    private lateinit var settingsView: View
+    private lateinit var galleryView: View
+    private lateinit var imgCard: LinearLayout
+    private lateinit var imgSummary: TextView
+    private lateinit var galGrid: LinearLayout
+    private lateinit var galSel: LinearLayout
+    private lateinit var galStatus: TextView
+    private lateinit var upModeBox: LinearLayout
+    private lateinit var upFitBox: LinearLayout
+    private lateinit var upFxBox: LinearLayout
+    private lateinit var upNameEdit: EditText
+
+    private val autoChoices = listOf(0 to "Aus", 10 to "10 s", 30 to "30 s", 60 to "1 min", 300 to "5 min")
+
+    // ---------------------------------------------------------------- Aufbau
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        bindToWifi()
+        buildUi()
+        host = getSharedPreferences("cube", MODE_PRIVATE).getString("host", null)
+        hostEdit.setText(host ?: "")
+        if (host != null) connectTo(host!!) else search()
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+
+    private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+    private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+    private fun rounded(color: Int, radiusDp: Int, stroke: Int = 0, strokeDp: Int = 0): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radiusDp).toFloat()
+            if (strokeDp > 0) setStroke(dp(strokeDp), stroke)
+        }
+
+    private fun oval(color: Int): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+        }
+
+    private fun label(text: String, size: Float = 15f, color: Int = textCol, bold: Boolean = false): TextView =
+        TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(null, Typeface.BOLD)
+        }
+
+    private fun button(text: String, onClick: () -> Unit): Button =
+        Button(this).apply {
+            this.text = text
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(textCol)
+            background = rounded(Color.rgb(48, 51, 70), 12)
+            stateListAnimator = null
+            minimumHeight = dp(44)
+            minHeight = dp(44)
+            setOnClickListener { onClick() }
+        }
+
+    private fun chip(text: String, selected: Boolean, onClick: () -> Unit): TextView =
+        TextView(this).apply {
+            this.text = text
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(if (selected) Color.WHITE else textCol)
+            background = rounded(if (selected) accent else Color.rgb(40, 43, 60), 18)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
+
+    private fun styleChip(v: TextView, selected: Boolean) {
+        v.setTextColor(if (selected) Color.WHITE else textCol)
+        v.background = rounded(if (selected) accent else Color.rgb(40, 43, 60), 18)
+    }
+
+    private fun row(vararg views: View, weights: Boolean = true): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            for (v in views) {
+                val lp = if (weights) LinearLayout.LayoutParams(0, WRAP, 1f)
+                else LinearLayout.LayoutParams(WRAP, WRAP)
+                lp.setMargins(dp(2), dp(2), dp(2), dp(2))
+                addView(v, lp)
+            }
+        }
+
+    private fun card(vararg views: View): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(panel, 16)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            for (v in views) addView(v, LinearLayout.LayoutParams(MATCH, WRAP))
+            val lp = LinearLayout.LayoutParams(MATCH, WRAP)
+            lp.setMargins(0, 0, 0, dp(10))
+            layoutParams = lp
+        }
+
+    // ---------------------------------------------------------------- Animationen: Namen, Kategorien, Favoriten
+
+    private class Entry(val idx: Int, val raw: String, val title: String, val cat: String, val hidden: Boolean)
+
+    private val entries = ArrayList<Entry>()
+    private var selCat = ""                   // "" = noch nicht gewählt, "fav", "all" oder der Name einer Kategorie
+    private var lastRendered = -2
+
+    private val catOrder = listOf("Bilder", "Natur", "Weltraum", "Physik", "Muster", "Spiele", "Hologramme", "Licht", "Shader", "Weitere")
+
+    // Roh-Name vom Würfel -> (schöner Name, Kategorie). Unbekannte Namen landen unter "Weitere".
+    private val catalog: Map<String, Pair<String, String>> = listOf(
+        Triple("regen", "Regen", "Natur"), Triple("feuer", "Feuer", "Natur"), Triple("blitze", "Blitze", "Natur"),
+        Triple("wasser", "Wasser", "Natur"), Triple("schnee", "Schnee", "Natur"), Triple("aurora", "Polarlicht", "Natur"),
+        Triple("gluehwuermchen", "Glühwürmchen", "Natur"), Triple("wellen", "Wellen", "Natur"), Triple("rauch", "Rauch", "Natur"),
+        Triple("seifenblase", "Seifenblase", "Natur"), Triple("korallen", "Korallen", "Natur"), Triple("schwarm", "Schwarm", "Natur"),
+        Triple("auge", "Auge", "Natur"), Triple("marmor", "Marmor", "Natur"),
+        Triple("galaxie", "Galaxie", "Weltraum"), Triple("sterne", "Sternenhimmel", "Weltraum"), Triple("schwarzesloch", "Schwarzes Loch", "Weltraum"),
+        Triple("supernova", "Supernova", "Weltraum"), Triple("planet", "Planet", "Weltraum"), Triple("sternschnuppen", "Sternschnuppen", "Weltraum"),
+        Triple("sternenstaub", "Sternenstaub", "Weltraum"),
+        Triple("sand", "Sand", "Physik"), Triple("sandflach", "Sand flach", "Physik"), Triple("sandhaufen", "Sandhaufen", "Physik"),
+        Triple("murmeln", "Murmeln", "Physik"), Triple("flummis", "Flummis", "Physik"), Triple("stroemung", "Strömung", "Physik"),
+        Triple("lorenz", "Lorenz", "Physik"), Triple("attraktor", "Attraktor", "Physik"), Triple("kuramoto", "Kuramoto", "Physik"),
+        Triple("zufallsfarben", "Zufallsfarben", "Muster"), Triple("muster", "Muster", "Muster"), Triple("physarum", "Physarum", "Muster"),
+        Triple("lenia", "Lenia", "Muster"), Triple("spirograph", "Spirograph", "Muster"), Triple("kaleidoskop", "Kaleidoskop", "Muster"),
+        Triple("moire", "Moiré", "Muster"), Triple("chladni", "Chladni", "Muster"), Triple("buntglas", "Buntglas", "Muster"),
+        Triple("voronoi", "Voronoi", "Muster"), Triple("zyklisch", "Zyklisch", "Muster"), Triple("gehirn", "Gehirn", "Muster"),
+        Triple("hodgepodge", "Hodgepodge", "Muster"), Triple("reaktion", "Reaktion", "Muster"), Triple("leben", "Spiel des Lebens", "Muster"),
+        Triple("ameise", "Ameise", "Muster"), Triple("tesserakt", "Tesserakt", "Muster"), Triple("schaltkreis", "Schaltkreis", "Muster"),
+        Triple("glasfaser", "Glasfaser", "Muster"),
+        Triple("pacman", "Pac-Man", "Spiele"), Triple("pacmanunten", "Pac-Man unten", "Spiele"), Triple("pacman6", "Pac-Man 6", "Spiele"),
+        Triple("schlange", "Schlange", "Spiele"), Triple("tron", "Tron", "Spiele"), Triple("zauberwuerfel", "Zauberwürfel", "Spiele"),
+        Triple("hologramm", "Hologramm", "Hologramme"), Triple("holoformen", "Holo-Formen", "Hologramme"),
+        Triple("holoraster", "Holo-Raster", "Hologramme"), Triple("startlogo", "Startlogo", "Hologramme"), Triple("reaktorkern", "Reaktorkern", "Hologramme"),
+        Triple("bild", "Eigene Bilder", "Bilder"), Triple("musik", "Musik", "Licht"), Triple("lichterkette", "Lichterkette", "Licht"), Triple("zuckerstange", "Zuckerstange", "Licht"),
+        Triple("feuerwerk", "Feuerwerk", "Licht"), Triple("plasmakugel", "Plasmakugel", "Licht")
+    ).associate { it.first to (it.second to it.third) }
+
+    private val shaderTitles: Map<String, String> = mapOf(
+        "plasma" to "Plasma", "nebel" to "Nebel", "tiefe" to "Tiefe (schwer)", "feuer" to "Feuer", "tunnel" to "Tunnel",
+        "wellen" to "Wellen", "lava" to "Lavalampe", "matrix" to "Matrix", "seifenblase" to "Seifenblase",
+        "marmor" to "Marmor", "kaleidoskop" to "Kaleidoskop", "moire" to "Moiré", "chladni" to "Chladni", "buntglas" to "Buntglas",
+        "galaxie" to "Galaxie", "tesserakt" to "Tesserakt", "sterne" to "Sternenhimmel", "plasmasturm" to "Plasma-Sturm",
+        "sternhaufen" to "Sternhaufen", "kern" to "Glühender Kern"
+    )
+
+    private fun pretty(s: String): String = s.replace('_', ' ').replaceFirstChar { it.uppercase() }
+
+    private fun describe(idx: Int, raw: String): Entry {
+        if (raw.startsWith("test: ")) return Entry(idx, raw, "Test · " + raw.removePrefix("test: "), "Test", true)
+        if (raw == "kalibrierbild") return Entry(idx, raw, "Kalibrierbild", "Test", true)
+        if (raw.startsWith("gl: ")) {
+            val n = raw.removePrefix("gl: ")
+            return when {
+                n.endsWith("-original") -> Entry(idx, raw, "Shader · " + (shaderTitles[n.removeSuffix("-original")] ?: pretty(n)) + " (Vergleich)", "Test", true)
+                n == "position" -> Entry(idx, raw, "Shader · Positionstest", "Test", true)
+                else -> Entry(idx, raw, shaderTitles[n] ?: pretty(n), "Shader", false)
+            }
+        }
+        val c = catalog[raw]
+        return if (c != null) Entry(idx, raw, c.first, c.second, false) else Entry(idx, raw, pretty(raw), "Weitere", false)
+    }
+
+    private fun favs(): Set<String> = getSharedPreferences("cube", MODE_PRIVATE).getStringSet("favs", emptySet()) ?: emptySet()
+
+    /** true = jetzt Favorit, false = nicht mehr */
+    private fun toggleFav(raw: String): Boolean {
+        val cur = HashSet<String>(favs())
+        val added = if (cur.contains(raw)) { cur.remove(raw); false } else { cur.add(raw); true }
+        getSharedPreferences("cube", MODE_PRIVATE).edit().putStringSet("favs", cur).apply()
+        return added
+    }
+
+    private fun onListLoaded() {
+        entries.clear()
+        for (i in names.indices) entries.add(describe(i, names[i]))
+        if (selCat.isEmpty()) {
+            val fv = favs()
+            selCat = if (entries.any { !it.hidden && fv.contains(it.raw) }) "fav" else "all"
+        }
+        renderChips()
+        renderGrid()
+        renderTests()
+        imgCard.visibility = if (entries.any { it.raw == "bild" }) View.VISIBLE else View.GONE
+        loadImgs()
+    }
+
+    private fun pickCategory(c: String) {
+        selCat = c
+        if (filter.isNotEmpty()) filterEdit.setText("") else renderGrid()   // setText löst renderGrid() über den TextWatcher aus
+        renderChips()
+    }
+
+    private fun renderChips() {
+        chipRow.removeAllViews()
+        fun add(text: String, key: String) {
+            val c = chip(text, selCat == key) { pickCategory(key) }
+            chipRow.addView(c, LinearLayout.LayoutParams(WRAP, WRAP).apply { setMargins(0, 0, dp(8), 0) })
+        }
+        add("★ Favoriten", "fav")
+        add("Alle", "all")
+        val have = entries.filter { !it.hidden }.map { it.cat }.distinct()
+        for (c in catOrder) if (have.contains(c)) add(c, c)
+    }
+
+    private fun tile(e: Entry, fav: Boolean): View {
+        val cur = e.idx == curAnim
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = if (cur) rounded(Color.rgb(58, 36, 90), 14, accent, 2) else rounded(Color.rgb(30, 32, 46), 14)
+            minimumHeight = dp(72)
+            isClickable = true
+            val t = label(e.title + (if (fav) "  ★" else ""), 15f, if (cur) Color.WHITE else textCol, true)
+            t.maxLines = 2
+            t.ellipsize = TextUtils.TruncateAt.END
+            addView(t, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(label(e.cat + (if (cur) " · läuft" else ""), 12f, if (cur) Color.rgb(214, 170, 255) else dim),
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(2) })
+            setOnClickListener { this@MainActivity.set("anim=${e.idx}") }
+            setOnLongClickListener {
+                val added = toggleFav(e.raw)
+                Toast.makeText(this@MainActivity, if (added) "${e.title}: zu den Favoriten gelegt" else "${e.title}: aus den Favoriten entfernt", Toast.LENGTH_SHORT).show()
+                renderGrid()
+                true
+            }
+        }
+    }
+
+    private fun renderGrid() {
+        lastRendered = curAnim
+        gridBox.removeAllViews()
+        val q = filter
+        val fv = favs()
+        val vis = entries.filter { !it.hidden }
+        val shownList: List<Entry> = when {
+            q.isNotEmpty() -> vis.filter { it.title.lowercase().contains(q) || it.cat.lowercase().contains(q) }
+            selCat == "fav" -> vis.filter { fv.contains(it.raw) }
+            selCat == "all" || selCat.isEmpty() -> vis
+            else -> vis.filter { it.cat == selCat }
+        }.sortedBy { it.title.lowercase() }
+
+        hintText.text = when {
+            entries.isEmpty() -> "Noch keine Verbindung. Die Animationen erscheinen, sobald CubePi75 gefunden ist."
+            shownList.isEmpty() && q.isNotEmpty() -> "Nichts gefunden."
+            shownList.isEmpty() && selCat == "fav" -> "Noch keine Favoriten. Eine Animation lange gedrückt halten, dann erscheint sie hier."
+            selCat == "all" && fv.isEmpty() && q.isEmpty() -> "Tipp: Eine Animation lange gedrückt halten, um sie als Favorit zu merken."
+            else -> ""
+        }
+        hintText.visibility = if (hintText.text.isEmpty()) View.GONE else View.VISIBLE
+
+        var i = 0
+        while (i < shownList.size) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in 0..1) {
+                val e = shownList.getOrNull(i + k)
+                val lp = LinearLayout.LayoutParams(0, WRAP, 1f)
+                lp.setMargins(if (k == 0) 0 else dp(5), 0, if (k == 0) dp(5) else 0, dp(10))
+                r.addView(if (e != null) tile(e, fv.contains(e.raw)) else View(this), lp)
+            }
+            gridBox.addView(r, LinearLayout.LayoutParams(MATCH, WRAP))
+            i += 2
+        }
+    }
+
+    private fun renderTests() {
+        testBox.removeAllViews()
+        for (e in entries) {
+            if (!e.hidden) continue
+            val tv = label(e.title, 14f, textCol).apply {
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = rounded(Color.rgb(36, 38, 54), 10)
+                isClickable = true
+                setOnClickListener { this@MainActivity.set("anim=${e.idx}") }
+            }
+            testBox.addView(tv, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) })
+        }
+    }
+
+    private fun updateTopStatus(t: String) {
+        val (c, s) = when {
+            t.startsWith("Verbunden") -> good to "Verbunden"
+            t.startsWith("Suche") || t.startsWith("Verbinde") -> warn to "Suche …"
+            else -> bad to "Nicht verbunden"
+        }
+        dot.background = oval(c)
+        topStatus.text = s
+    }
+
+    private fun showSettings(on: Boolean) {
+        settingsView.visibility = if (on) View.VISIBLE else View.GONE
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (galleryView.visibility == View.VISIBLE) showGallery(false)
+        else if (settingsView.visibility == View.VISIBLE) showSettings(false)
+        else super.onBackPressed()
+    }
+
+    // ---------------------------------------------------------------- Aufbau der Oberfläche
+
+    private fun buildUi() {
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
+
+        // --- Kopfzeile: Logo, Verbindungspunkt, Zahnrad
+        dot = View(this).apply { background = oval(warn) }
+        topStatus = label("Suche …", 12f, dim)
+        val gear = TextView(this).apply {
+            text = "⚙"
+            textSize = 26f
+            setTextColor(dim)
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(4), dp(4), dp(4))
+            contentDescription = "Einstellungen"
+            isClickable = true
+            setOnClickListener { showSettings(true) }
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.logo_lockup)
+            scaleType = ImageView.ScaleType.FIT_START
+            contentDescription = "CubePi75"
+        }
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(logo, LinearLayout.LayoutParams(0, dp(34), 1f))
+            addView(dot, LinearLayout.LayoutParams(dp(9), dp(9)).apply { rightMargin = dp(6) })
+            addView(topStatus, LinearLayout.LayoutParams(WRAP, WRAP))
+            addView(gear, LinearLayout.LayoutParams(WRAP, WRAP))
+        }
+
+        // --- Einstellungen (Verbindung) – Elemente früh anlegen, weil die Statuszeile die Kopfzeile steuert
+        statusText = label("Suche CubePi75 …", 14f, dim)
+        statusText.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) { updateTopStatus(s.toString()) }
+        })
+        hostEdit = EditText(this).apply {
+            hint = "IP-Adresse (z. B. 192.168.178.59)"
+            setHintTextColor(dim)
+            setTextColor(textCol)
+            textSize = 14f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+            background = rounded(Color.rgb(36, 38, 54), 10)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val connectBtn = button("Verbinden") {
+            val h = hostEdit.text.toString().trim()
+            if (h.isNotEmpty()) connectTo(h)
+        }
+        val searchBtn = button("Suchen") { search() }
+
+        // --- Karte "Läuft gerade"
+        nowName = label("–", 26f, textCol, true).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        nowSub = label("", 13f, dim)
+        seekLabel = label("100 %", 13f, dim).apply { gravity = Gravity.END }
+        seek = SeekBar(this).apply {
+            max = 255
+            progressTintList = ColorStateList.valueOf(accent)
+            thumbTintList = ColorStateList.valueOf(accent)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                    seekLabel.text = "${p * 100 / 255} %"
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) { seekTouching = true }
+                override fun onStopTrackingTouch(s: SeekBar?) {
+                    seekTouching = false
+                    set("bright=${seek.progress}")
+                }
+            })
+        }
+        val brightRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(label("☀", 18f, dim), LinearLayout.LayoutParams(WRAP, WRAP))
+            addView(seek, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(seekLabel, LinearLayout.LayoutParams(dp(46), WRAP))
+        }
+        val btns = autoChoices.map { (sec, name) -> sec to chip(name, false) { set("auto=$sec") } }
+        autoButtons = btns
+        val nowCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Color.rgb(34, 30, 54), 20, Color.argb(110, 176, 80, 255), 1)
+            setPadding(dp(16), dp(14), dp(16), dp(12))
+            addView(label("LÄUFT GERADE", 11f, dim).apply { letterSpacing = 0.12f }, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(nowName, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(2) })
+            addView(nowSub, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(row(button("◀  Zurück") { set("prev=1") }, button("Weiter  ▶") { set("next=1") }),
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+            addView(brightRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+            addView(label("Automatisch wechseln", 12f, dim), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+            addView(row(*btns.map { it.second }.toTypedArray()), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+            layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(10) }
+        }
+
+        // --- Musik
+        musicSwitch = Switch(this).apply {
+            text = "Musik an CubePi75 senden"
+            setTextColor(textCol)
+            setOnCheckedChangeListener { _, on -> if (!guard) { if (on) startMusic() else stopMusic() } }
+        }
+        levelBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progressTintList = ColorStateList.valueOf(accent)
+            visibility = View.GONE
+        }
+        musicHint = label("", 13f, warn).apply { visibility = View.GONE }
+        imgSummary = label("", 13f, dim)
+        imgCard = card(label("Eigene Bilder", 16f, textCol, true), imgSummary)
+        imgCard.addView(row(button("Galerie öffnen  ›") { showGallery(true) }), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        imgCard.visibility = View.GONE
+        val musicCard = card(musicSwitch)
+        musicCard.addView(levelBar, LinearLayout.LayoutParams(MATCH, dp(6)).apply { topMargin = dp(8) })
+        musicCard.addView(musicHint, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+
+        // --- Animationen
+        filterEdit = EditText(this).apply {
+            hint = "Animation suchen …"
+            setHintTextColor(dim)
+            setTextColor(textCol)
+            textSize = 15f
+            setSingleLine(true)
+            background = rounded(panel, 14)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) { filter = s.toString().trim().lowercase(); renderGrid() }
+            })
+        }
+        chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val chipScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chipRow, FrameLayout.LayoutParams(WRAP, WRAP))
+        }
+        hintText = label("", 13f, dim).apply { setPadding(dp(2), dp(4), dp(2), dp(8)); visibility = View.GONE }
+        gridBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(4), dp(14), dp(24))
+            addView(nowCard)
+            addView(musicCard)
+            addView(imgCard)
+            addView(label("Animationen", 18f, textCol, true), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6); bottomMargin = dp(8) })
+            addView(filterEdit, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(10) })
+            addView(chipScroll, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
+            addView(hintText, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(gridBox, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(content, FrameLayout.LayoutParams(MATCH, WRAP))
+        }
+        val main = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dp(14), dp(10), dp(14), 0)
+            addView(topBar, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) })
+            addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        }
+        content.setPadding(0, dp(4), 0, dp(24))
+
+        // --- Einstellungen
+        imuSwitch = Switch(this).apply {
+            text = "Lagesensor (IMU) benutzen"
+            setTextColor(textCol)
+            setOnCheckedChangeListener { _, on -> if (!guard) set("imu=${if (on) 1 else 0}") }
+        }
+        imuInfo = label("", 13f, dim)
+        micBox = CheckBox(this).apply {
+            text = "Mikrofon statt Handy-Ton"
+            setTextColor(textCol)
+            isChecked = getSharedPreferences("cube", MODE_PRIVATE).getBoolean("mic", Build.VERSION.SDK_INT < 29)
+            if (Build.VERSION.SDK_INT < 29) { isChecked = true; isEnabled = false }
+            setOnCheckedChangeListener { _, on -> getSharedPreferences("cube", MODE_PRIVATE).edit().putBoolean("mic", on).apply() }
+        }
+        musicInfo = label("", 13f, dim)
+        testBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        val settingsBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(24))
+            addView(card(label("Verbindung", 16f, textCol, true), statusText, hostEdit, row(connectBtn, searchBtn)))
+            addView(card(label("Lagesensor", 16f, textCol, true), imuSwitch, imuInfo))
+            addView(card(label("Ton", 16f, textCol, true), micBox, musicInfo))
+            addView(card(
+                label("Test- und Kalibriermuster", 16f, textCol, true),
+                label("Zum Einrichten des Würfels. Ein Tipp startet das Muster.", 13f, dim),
+                testBox
+            ))
+            addView(card(label("Über", 16f, textCol, true), label("CubePi75 · Version $version", 13f, dim)))
+        }
+        val back = TextView(this).apply {
+            text = "‹"
+            textSize = 34f
+            setTextColor(textCol)
+            gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(14), dp(4))
+            contentDescription = "Zurück"
+            isClickable = true
+            setOnClickListener { showSettings(false) }
+        }
+        val settingsTop = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(back, LinearLayout.LayoutParams(WRAP, WRAP))
+            addView(label("Einstellungen", 20f, textCol, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        }
+        settingsView = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dp(14), dp(10), dp(14), 0)
+            visibility = View.GONE
+            isClickable = true   // Antippen darf nicht zur Hauptseite darunter durchgehen
+            addView(settingsTop, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) })
+            addView(ScrollView(this@MainActivity).apply {
+                isVerticalScrollBarEnabled = false
+                addView(settingsBody, FrameLayout.LayoutParams(MATCH, WRAP))
+            }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        }
+
+        val container = FrameLayout(this)
+        container.addView(main, FrameLayout.LayoutParams(MATCH, MATCH))
+        container.addView(settingsView, FrameLayout.LayoutParams(MATCH, MATCH))
+        galleryView = buildGallery()
+        container.addView(galleryView, FrameLayout.LayoutParams(MATCH, MATCH))
+        if (!splashDone) {
+            splashDone = true  // nur beim echten Start, nicht nach Drehen des Handys
+            val splash = buildSplash()
+            container.addView(splash, FrameLayout.LayoutParams(MATCH, MATCH))
+            var closing = false
+            fun close() {
+                if (closing) return
+                closing = true
+                splash.animate().alpha(0f).setDuration(350).withEndAction { container.removeView(splash) }.start()
+            }
+            splash.setOnClickListener { close() }  // Antippen beendet den Start-Bildschirm sofort
+            splash.postDelayed({ close() }, 1900)
+        }
+        setContentView(container)
+        renderChips()
+        renderGrid()
+    }
+
+    // Start-Bildschirm: Logo-Wuerfel, darunter der Schriftzug, darunter die App-Version
+    private fun buildSplash(): View {
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
+        fun fadeIn(v: View, delay: Long, scaleFrom: Float = 1f) {
+            v.alpha = 0f
+            v.scaleX = scaleFrom
+            v.scaleY = scaleFrom
+            v.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(delay).setDuration(450).start()
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(bg)
+            isClickable = true
+            val cube = ImageView(this@MainActivity).apply { setImageResource(R.drawable.logo_cube); contentDescription = "CubePi75" }
+            addView(cube, LinearLayout.LayoutParams(dp(160), dp(160)))
+            val word = ImageView(this@MainActivity).apply { setImageResource(R.drawable.logo_wordmark); adjustViewBounds = true }
+            addView(word, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(20) })
+            val ver = label("Version $version", 14f, Color.rgb(140, 146, 160)).apply { gravity = Gravity.CENTER }
+            addView(ver, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(26) })
+            fadeIn(cube, 0, 0.88f)
+            fadeIn(word, 350)
+            fadeIn(ver, 700)
+        }
+    }
+
+    // ---------------------------------------------------------------- Netz
+
+    /** Verkehr über das WLAN leiten, auch wenn das WLAN kein Internet hat (sonst nimmt Android das Mobilnetz). */
+    private fun bindToWifi() {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            @Suppress("DEPRECATION")
+            for (n in cm.allNetworks) {
+                val caps = cm.getNetworkCapabilities(n) ?: continue
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                    cm.bindProcessToNetwork(n)
+                    break
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun localPrefix(): String? {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            @Suppress("DEPRECATION")
+            for (n in cm.allNetworks) {
+                val caps = cm.getNetworkCapabilities(n) ?: continue
+                if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue
+                val lp = cm.getLinkProperties(n) ?: continue
+                for (la in lp.linkAddresses) {
+                    val a = la.address
+                    if (a is Inet4Address) {
+                        val b = a.address
+                        return "${b[0].toInt() and 255}.${b[1].toInt() and 255}.${b[2].toInt() and 255}."
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return null
+    }
+
+    private fun httpGet(h: String, path: String, timeoutMs: Int = 2000): String? {
+        return try {
+            val c = URL("http://$h$path").openConnection() as HttpURLConnection
+            c.connectTimeout = timeoutMs
+            c.readTimeout = timeoutMs
+            c.useCaches = false
+            try {
+                if (c.responseCode != 200) null else c.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                c.disconnect()
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun probe(h: String, timeoutMs: Int): JSONObject? {
+        val s = httpGet(h, "/api/state", timeoutMs) ?: return null
+        return try {
+            val js = JSONObject(s)
+            if (js.has("anim") && js.has("count")) js else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Würfel suchen: zuerst bekannte Adressen, dann das ganze /24-Netz des Handys. */
+    private fun search() {
+        if (searching) return
+        searching = true
+        statusText.text = "Suche CubePi75 im WLAN …"
+        Thread {
+            var found: String? = null
+            val saved = getSharedPreferences("cube", MODE_PRIVATE).getString("host", null)
+            val cands = listOfNotNull(saved, "192.168.178.59", "Cube75.local", "10.42.0.1")
+            for (c in cands) {
+                if (probe(c, 700) != null) { found = c; break }
+            }
+            if (found == null) {
+                val prefix = localPrefix()
+                if (prefix != null) {
+                    val pool = Executors.newFixedThreadPool(64)
+                    val hit = AtomicReference<String?>(null)
+                    val latch = CountDownLatch(254)
+                    for (i in 1..254) {
+                        pool.execute {
+                            try {
+                                if (hit.get() == null) {
+                                    val h = prefix + i
+                                    if (probe(h, 600) != null) hit.compareAndSet(null, h)
+                                }
+                            } finally {
+                                latch.countDown()
+                            }
+                        }
+                    }
+                    latch.await(30, TimeUnit.SECONDS)
+                    pool.shutdownNow()
+                    found = hit.get()
+                }
+            }
+            ui.post {
+                searching = false
+                if (found != null) {
+                    connectTo(found)
+                } else {
+                    host = null
+                    statusText.text = "CubePi75 nicht gefunden. Ist das Handy im selben WLAN? Adresse unten von Hand eintragen."
+                }
+            }
+        }.start()
+    }
+
+    private fun connectTo(h: String) {
+        host = h
+        hostEdit.setText(h)
+        getSharedPreferences("cube", MODE_PRIVATE).edit().putString("host", h).apply()
+        statusText.text = "Verbinde mit $h …"
+        listId = -1
+        io.execute {
+            val js = probe(h, 2500)
+            ui.post {
+                if (js == null) {
+                    statusText.text = "$h antwortet nicht."
+                } else {
+                    applyState(js)
+                    loadList()
+                }
+                startPolling()
+            }
+        }
+    }
+
+    private fun startPolling() {
+        if (polling) return
+        polling = true
+        ui.postDelayed(pollTask, 1500)
+    }
+
+    private val pollTask = object : Runnable {
+        override fun run() {
+            val h = host
+            if (h != null && !searching) {
+                io.execute {
+                    val js = probe(h, 1500)
+                    ui.post {
+                        if (js != null) {
+                            applyState(js)
+                            if (js.optInt("lid", 0) != listId) loadList()
+                        } else {
+                            statusText.text = "$h antwortet nicht – neu verbinden oder suchen."
+                        }
+                    }
+                }
+            }
+            ui.post { updateMusicInfo() }
+            ui.postDelayed(this, 2000)
+        }
+    }
+
+    // ---------------------------------------------------------------- Eigene Bilder (Galerie)
+
+    private class ImgMeta(val id: String, val name: String, val w: Int, val h: Int, val n: Int, val mode: Int, val fit: Int, val fx: Int, val col: Int)
+
+    private val imgList = ArrayList<ImgMeta>()
+    private var imgCur = ""
+    private var selImg = ""
+    private var upMode = 0
+    private var upFit = 0
+    private var upFx = 0
+    private var upCol = 0xFF8C00
+    private var uploading = false
+    private val thumbCache = HashMap<String, Bitmap>()
+
+    private val modeNames = listOf("Rundum", "Um die Ecke", "Jede Seite", "Aufrecht")
+    private val modeInfo = listOf(
+        "Rundum: Das Bild läuft rundherum um den ganzen Würfel.",
+        "Um die Ecke: Das Bild wird um eine Ecke gewickelt (Blick auf die obere Ecke).",
+        "Jede Seite: Das ganze Bild steht auf jeder Fläche.",
+        "Aufrecht: Bleibt an der Schwerkraft ausgerichtet, egal wie der Würfel gedreht wird (braucht den Lagesensor)."
+    )
+    private val fxNames = listOf("Original", "Invertiert", "Schwarzweiß", "Einfarbig")
+    private val fxInfo = listOf(
+        "Original: Farben wie im Bild.",
+        "Invertiert: Alle Farben umgekehrt (Negativ), dunkle Reste werden ganz schwarz.",
+        "Schwarzweiß: Das Bild in Graustufen.",
+        "Einfarbig: Das Bild wird in der gewählten Farbe gezeigt, die Helligkeit bleibt."
+    )
+    private val palette = listOf(0xFF2020, 0xFF8C00, 0xFFE000, 0x20E040, 0x00E0E0, 0x2060FF, 0xB050FF, 0xFF40B0, 0xFFFFFF)
+    private fun hex6(c: Int): String = String.format("%06x", c and 0xFFFFFF)
+    private fun thumbKey(m: ImgMeta): String = "${m.id}:${m.fx}:${m.col}"
+    private val fitNames = listOf("Füllen", "Einpassen")
+    private val fitInfo = "Füllen schneidet zu, Einpassen zeigt das ganze Bild mit schwarzem Rand."
+
+    private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
+    /** Allgemeine Anfrage an den Würfel; Rückgabe (Statuscode, Antwort) oder null, wenn er nicht antwortet. */
+    private fun request(h: String, method: String, path: String, body: ByteArray?, timeoutMs: Int): Pair<Int, ByteArray>? {
+        return try {
+            val c = URL("http://$h$path").openConnection() as HttpURLConnection
+            try {
+                c.requestMethod = method
+                c.connectTimeout = 3000
+                c.readTimeout = timeoutMs
+                c.useCaches = false
+                if (body != null) {
+                    c.doOutput = true
+                    c.setFixedLengthStreamingMode(body.size)
+                    c.outputStream.use { it.write(body) }
+                }
+                val code = c.responseCode
+                val stream = if (code in 200..299) c.inputStream else c.errorStream
+                val data = if (stream != null) stream.use { it.readBytes() } else ByteArray(0)
+                Pair(code, data)
+            } finally {
+                c.disconnect()
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Bild-Schnittstelle: Rückgabe (Antwort als JSON, Fehlertext). Genau eines von beiden ist gesetzt. */
+    private fun api(method: String, path: String, body: ByteArray? = null, timeoutMs: Int = 5000): Pair<JSONObject?, String?> {
+        val h = host ?: return Pair(null, "Nicht verbunden")
+        val r = request(h, method, path, body, timeoutMs) ?: return Pair(null, "CubePi75 antwortet nicht")
+        val txt = String(r.second, Charsets.UTF_8)
+        return try {
+            val js = JSONObject(txt)
+            if (r.first in 200..299 && !js.has("error")) Pair(js, null) else Pair(null, js.optString("error", "Fehler ${r.first}"))
+        } catch (e: Exception) {
+            Pair(null, when (r.first) {
+                404 -> "Die Software auf CubePi75 kennt noch keine eigenen Bilder (Pi aktualisieren)."
+                413 -> "Datei zu groß."
+                else -> "Fehler ${r.first}"
+            })
+        }
+    }
+
+    private fun loadImgs() {
+        if (host == null) return
+        io.execute {
+            val r = api("GET", "/api/img/list")
+            val js = r.first
+            if (js != null) ui.post { applyImgList(js) }
+        }
+    }
+
+    private fun applyImgList(js: JSONObject) {
+        val arr = js.optJSONArray("imgs") ?: return
+        imgList.clear()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            imgList.add(ImgMeta(o.optString("id"), o.optString("name"), o.optInt("w"), o.optInt("h"), o.optInt("n", 1), o.optInt("mode"), o.optInt("fit"),
+                o.optInt("fx"), o.optString("col", "ffffff").toIntOrNull(16) ?: 0xFFFFFF))
+        }
+        imgCur = js.optString("cur", "")
+        val keys = imgList.map { thumbKey(it) }.toSet()
+        thumbCache.keys.retainAll(keys)
+        if (imgList.none { it.id == selImg }) {
+            selImg = if (imgList.any { it.id == imgCur }) imgCur else (imgList.firstOrNull()?.id ?: "")
+        }
+        imgSummary.text = if (imgList.isEmpty()) "Noch keine Bilder. Logo, Foto oder GIF auf den Würfel bringen."
+        else "${imgList.size} Bilder gespeichert" + (imgList.firstOrNull { it.id == imgCur }?.let { " · zuletzt gezeigt: ${it.name}" } ?: "")
+        renderGallery()
+    }
+
+    private fun showGallery(on: Boolean) {
+        galleryView.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) loadImgs()
+    }
+
+    private fun modeChips(cur: Int, onPick: (Int) -> Unit): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for (r in 0..1) {
+            box.addView(row(
+                chip(modeNames[r * 2], cur == r * 2) { onPick(r * 2) },
+                chip(modeNames[r * 2 + 1], cur == r * 2 + 1) { onPick(r * 2 + 1) }
+            ), LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        return box
+    }
+
+    private fun fitChips(cur: Int, onPick: (Int) -> Unit): View =
+        row(chip(fitNames[0], cur == 0) { onPick(0) }, chip(fitNames[1], cur == 1) { onPick(1) })
+
+    private fun fxChips(cur: Int, onPick: (Int) -> Unit): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for (r in 0..1) {
+            box.addView(row(
+                chip(fxNames[r * 2], cur == r * 2) { onPick(r * 2) },
+                chip(fxNames[r * 2 + 1], cur == r * 2 + 1) { onPick(r * 2 + 1) }
+            ), LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        return box
+    }
+
+    private fun colorRow(cur: Int, onPick: (Int) -> Unit): View {
+        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (c in palette) {
+            val dot = View(this).apply {
+                background = oval(Color.rgb((c shr 16) and 255, (c shr 8) and 255, c and 255)).apply {
+                    if ((cur and 0xFFFFFF) == c) setStroke(dp(3), Color.WHITE) else setStroke(dp(1), Color.rgb(60, 62, 80))
+                }
+                isClickable = true
+                setOnClickListener { onPick(c) }
+            }
+            r.addView(dot, LinearLayout.LayoutParams(0, dp(34), 1f).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) })
+        }
+        return r
+    }
+
+    private fun renderUpOptions() {
+        upModeBox.removeAllViews()
+        upModeBox.addView(modeChips(upMode) { upMode = it; renderUpOptions() }, LinearLayout.LayoutParams(MATCH, WRAP))
+        upModeBox.addView(label(modeInfo[upMode.coerceIn(0, 3)], 12f, dim), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+        upFitBox.removeAllViews()
+        upFitBox.addView(fitChips(upFit) { upFit = it; renderUpOptions() }, LinearLayout.LayoutParams(MATCH, WRAP))
+        upFxBox.removeAllViews()
+        upFxBox.addView(fxChips(upFx) { upFx = it; renderUpOptions() }, LinearLayout.LayoutParams(MATCH, WRAP))
+        upFxBox.addView(label(fxInfo[upFx.coerceIn(0, 3)], 12f, dim), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+        if (upFx == 3) upFxBox.addView(colorRow(upCol) { upCol = it; renderUpOptions() }, LinearLayout.LayoutParams(MATCH, WRAP))
+    }
+
+    private fun loadThumb(key: String, id: String, iv: ImageView) {
+        val h = host ?: return
+        io.execute {
+            val r = request(h, "GET", "/api/img/thumb?id=$id", null, 4000)
+            if (r != null && r.first == 200) {
+                val bmp = BitmapFactory.decodeByteArray(r.second, 0, r.second.size)
+                if (bmp != null) ui.post { thumbCache[key] = bmp; iv.setImageBitmap(bmp) }
+            }
+        }
+    }
+
+    private fun imgTile(m: ImgMeta): View {
+        val sel = m.id == selImg
+        val iv = ImageView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        val key = thumbKey(m)
+        val cached = thumbCache[key]
+        if (cached != null) iv.setImageBitmap(cached) else loadThumb(key, m.id, iv)
+        val nm = label(m.name, 12f, if (m.id == imgCur) Color.rgb(214, 170, 255) else textCol).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = rounded(Color.rgb(30, 32, 46), 12, accent, if (sel) 2 else 0)
+            addView(iv, LinearLayout.LayoutParams(MATCH, dp(92)))
+            addView(nm, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(3) })
+            isClickable = true
+            setOnClickListener { selImg = m.id; showImg(m.id); renderGallery() }
+        }
+    }
+
+    private fun renderGallery() {
+        galGrid.removeAllViews()
+        if (imgList.isEmpty()) galGrid.addView(label("Noch keine Bilder.", 14f, dim))
+        var i = 0
+        while (i < imgList.size) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in 0..2) {
+                val m = imgList.getOrNull(i + k)
+                val lp = LinearLayout.LayoutParams(0, WRAP, 1f)
+                lp.setMargins(dp(3), dp(3), dp(3), dp(3))
+                r.addView(if (m != null) imgTile(m) else View(this), lp)
+            }
+            galGrid.addView(r, LinearLayout.LayoutParams(MATCH, WRAP))
+            i += 3
+        }
+        renderUpOptions()
+        renderSelImg()
+    }
+
+    private fun renderSelImg() {
+        galSel.removeAllViews()
+        val m = imgList.firstOrNull { it.id == selImg }
+        galSel.visibility = if (m == null) View.GONE else View.VISIBLE
+        if (m == null) return
+        fun lp(top: Int) = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(top) }
+        galSel.addView(label(m.name, 17f, textCol, true), lp(0))
+        galSel.addView(label("${m.w}×${m.h}" + (if (m.n > 1) " · ${m.n} Bilder (GIF)" else "") + (if (m.id == imgCur) " · läuft" else ""), 12f, dim), lp(0))
+        galSel.addView(label("Darstellung", 12f, dim), lp(10))
+        galSel.addView(modeChips(m.mode) { setImg(m.id, "mode=$it") }, lp(2))
+        galSel.addView(label(modeInfo[m.mode.coerceIn(0, 3)], 12f, dim), lp(4))
+        galSel.addView(label("Anpassung", 12f, dim), lp(10))
+        galSel.addView(fitChips(m.fit) { setImg(m.id, "fit=$it") }, lp(2))
+        galSel.addView(label(fitInfo, 12f, dim), lp(4))
+        galSel.addView(label("Farbe", 12f, dim), lp(10))
+        galSel.addView(fxChips(m.fx) { setImg(m.id, "fx=$it&col=${hex6(m.col)}") }, lp(2))
+        galSel.addView(label(fxInfo[m.fx.coerceIn(0, 3)], 12f, dim), lp(4))
+        if (m.fx == 3) galSel.addView(colorRow(m.col) { setImg(m.id, "fx=3&col=${hex6(it)}") }, lp(2))
+        galSel.addView(row(
+            button("Zeigen") { showImg(m.id) },
+            button("Umbenennen") { renameDialog(m) },
+            button("Löschen") { deleteDialog(m) }
+        ), lp(12))
+    }
+
+    private fun galToast(msg: String) { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+
+    private fun showImg(id: String) {
+        io.execute {
+            val r = api("GET", "/api/img/show?id=$id")
+            val js = r.first
+            if (js != null) ui.post { applyImgList(js) } else ui.post { galToast(r.second ?: "Fehler") }
+        }
+    }
+
+    private fun setImg(id: String, query: String) {
+        io.execute {
+            val r = api("POST", "/api/img/set?id=$id&$query")
+            val js = r.first
+            if (js != null) ui.post { applyImgList(js) } else ui.post { galToast(r.second ?: "Fehler") }
+        }
+    }
+
+    private fun renameDialog(m: ImgMeta) {
+        val e = EditText(this).apply {
+            setText(m.name)
+            setSingleLine(true)
+            filters = arrayOf(InputFilter.LengthFilter(31))
+            setSelection(text.length)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Name des Bildes")
+            .setView(e)
+            .setPositiveButton("OK") { _, _ ->
+                val n = e.text.toString().trim()
+                if (n.isNotEmpty()) setImg(m.id, "name=${enc(n)}")
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private fun deleteDialog(m: ImgMeta) {
+        AlertDialog.Builder(this)
+            .setTitle("Bild löschen?")
+            .setMessage("„${m.name}“ wird vom Würfel gelöscht.")
+            .setPositiveButton("Löschen") { _, _ ->
+                io.execute {
+                    val r = api("POST", "/api/img/del?id=${m.id}")
+                    val js = r.first
+                    if (js != null) ui.post { applyImgList(js) } else ui.post { galToast(r.second ?: "Fehler") }
+                }
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private fun pickImages() {
+        if (host == null) { Toast.makeText(this, "CubePi75 nicht verbunden", Toast.LENGTH_SHORT).show(); return }
+        if (uploading) return
+        val i = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "image/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent.createChooser(i, "Bild oder GIF wählen"), 13)
+    }
+
+    private fun displayName(u: Uri): String {
+        try {
+            contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val n = c.getString(0)
+                    if (!n.isNullOrBlank()) return n
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return "Bild"
+    }
+
+    /** Foto lesen, nach EXIF drehen, auf höchstens 256 Pixel verkleinern, Transparenz auf Schwarz. */
+    private fun decodeScaled(bytes: ByteArray): Bitmap? {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null
+        var sample = 1
+        while (maxOf(o.outWidth, o.outHeight) / (sample * 2) >= 256) sample *= 2
+        val o2 = BitmapFactory.Options().apply { inSampleSize = sample }
+        val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o2) ?: return null
+        val rot = Matrix()
+        try {
+            val ori = ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            when (ori) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> rot.postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> rot.postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> rot.postRotate(270f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> rot.postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> rot.postScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> { rot.postRotate(90f); rot.postScale(-1f, 1f) }
+                ExifInterface.ORIENTATION_TRANSVERSE -> { rot.postRotate(270f); rot.postScale(-1f, 1f) }
+                else -> {}
+            }
+        } catch (_: Exception) {
+        }
+        val b = if (rot.isIdentity) src else Bitmap.createBitmap(src, 0, 0, src.width, src.height, rot, true)
+        val k = minOf(1f, 256f / maxOf(b.width, b.height))
+        val w = maxOf(1, Math.round(b.width * k))
+        val h = maxOf(1, Math.round(b.height * k))
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val cv = Canvas(out)
+        cv.drawColor(Color.BLACK)
+        cv.drawBitmap(b, null, Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+        return out
+    }
+
+    private fun uploadOne(u: Uri, name: String, mode: Int, fit: Int, fx: Int, col: Int): JSONObject {
+        val stream = contentResolver.openInputStream(u) ?: throw Exception("Datei nicht lesbar")
+        val bytes = stream.use { it.readBytes() }
+        if (bytes.size > 40_000_000) throw Exception("Datei zu groß")
+        val q = "name=${enc(name)}&mode=$mode&fit=$fit&fx=$fx&col=${hex6(col)}"
+        val body: ByteArray
+        val path: String
+        if (bytes.size > 6 && String(bytes, 0, 4, Charsets.ISO_8859_1) == "GIF8") {
+            if (bytes.size > 12_000_000) throw Exception("GIF ist größer als 12 MB")
+            body = bytes
+            path = "/api/img/up?$q&kind=gif"
+        } else {
+            val bmp = decodeScaled(bytes) ?: throw Exception("Bild nicht lesbar")
+            val w = bmp.width
+            val h = bmp.height
+            val px = IntArray(w * h)
+            bmp.getPixels(px, 0, w, 0, 0, w, h)
+            val out = ByteArray(w * h * 3)
+            for (i in px.indices) {
+                val p = px[i]
+                out[i * 3] = ((p shr 16) and 255).toByte()
+                out[i * 3 + 1] = ((p shr 8) and 255).toByte()
+                out[i * 3 + 2] = (p and 255).toByte()
+            }
+            bmp.recycle()
+            body = out
+            path = "/api/img/up?$q&kind=rgb&w=$w&h=$h"
+        }
+        val r = api("POST", path, body, 60000)
+        return r.first ?: throw Exception(r.second ?: "Fehler")
+    }
+
+    private fun uploadUris(uris: List<Uri>) {
+        if (uploading) return
+        uploading = true
+        val mode = upMode
+        val fit = upFit
+        val fx = upFx
+        val col = upCol
+        val typed = upNameEdit.text.toString().trim()
+        io.execute {
+            var done = 0
+            val fails = ArrayList<String>()
+            for ((i, u) in uris.withIndex()) {
+                val fname = displayName(u)
+                ui.post { galStatus.setTextColor(dim); galStatus.text = "Lade hoch ${i + 1} von ${uris.size}: $fname …" }
+                val nm = if (uris.size == 1 && typed.isNotEmpty()) typed else fname.substringBeforeLast('.', fname)
+                try {
+                    val js = uploadOne(u, nm.ifBlank { "Bild" }, mode, fit, fx, col)
+                    done++
+                    ui.post { selImg = js.optString("new", selImg); applyImgList(js) }
+                } catch (e: Exception) {
+                    fails.add("$fname: ${e.message}")
+                }
+            }
+            ui.post {
+                uploading = false
+                if (done > 0) upNameEdit.setText("")
+                galStatus.text = (if (done > 0) "$done hochgeladen. " else "") + fails.joinToString(" · ")
+                galStatus.setTextColor(if (fails.isEmpty()) dim else bad)
+            }
+        }
+    }
+
+    private fun buildGallery(): View {
+        galStatus = label("", 13f, dim)
+        upNameEdit = EditText(this).apply {
+            hint = "Name (leer = Dateiname)"
+            setHintTextColor(dim)
+            setTextColor(textCol)
+            textSize = 14f
+            setSingleLine(true)
+            filters = arrayOf(InputFilter.LengthFilter(31))
+            background = rounded(Color.rgb(36, 38, 54), 10)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        upModeBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        upFitBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        upFxBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        galGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        galSel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(panel, 16)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            visibility = View.GONE
+        }
+        val addBtn = button("＋  Bild oder GIF hinzufügen") { pickImages() }.apply { background = rounded(accent, 12) }
+        fun lp(top: Int) = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(top) }
+        val newCard = card(label("Neues Bild", 16f, textCol, true))
+        newCard.addView(label("Darstellung für neue Bilder", 12f, dim), lp(8))
+        newCard.addView(upModeBox, lp(2))
+        newCard.addView(label("Anpassung", 12f, dim), lp(8))
+        newCard.addView(upFitBox, lp(2))
+        newCard.addView(label(fitInfo, 12f, dim), lp(4))
+        newCard.addView(label("Farbe", 12f, dim), lp(8))
+        newCard.addView(upFxBox, lp(2))
+        newCard.addView(upNameEdit, lp(10))
+        newCard.addView(addBtn, lp(10))
+        newCard.addView(galStatus, lp(6))
+
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(24))
+            addView(newCard)
+            addView(label("Gespeicherte Bilder", 16f, textCol, true), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) })
+            addView(galGrid, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(10) })
+            addView(galSel, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        val back = TextView(this).apply {
+            text = "‹"
+            textSize = 34f
+            setTextColor(textCol)
+            gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(14), dp(4))
+            contentDescription = "Zurück"
+            isClickable = true
+            setOnClickListener { showGallery(false) }
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(back, LinearLayout.LayoutParams(WRAP, WRAP))
+            addView(label("Eigene Bilder", 20f, textCol, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        }
+        renderUpOptions()
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dp(14), dp(10), dp(14), 0)
+            visibility = View.GONE
+            isClickable = true
+            addView(top, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) })
+            addView(ScrollView(this@MainActivity).apply {
+                isVerticalScrollBarEnabled = false
+                addView(body, FrameLayout.LayoutParams(MATCH, WRAP))
+            }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        }
+    }
+
+    // ---------------------------------------------------------------- Zustand
+
+    private fun loadList() {
+        val h = host ?: return
+        io.execute {
+            val s = httpGet(h, "/api/list", 3000)
+            if (s != null) {
+                try {
+                    val arr = JSONArray(s)
+                    val n = ArrayList<String>()
+                    for (i in 0 until arr.length()) n.add(arr.getString(i))
+                    ui.post {
+                        names.clear()
+                        names.addAll(n)
+                        onListLoaded()
+                    }
+                    // lid steht im Zustand; beim nächsten Abfragen wird sie übernommen
+                    val st = probe(h, 1500)
+                    if (st != null) ui.post { listId = st.optInt("lid", 0) }
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private fun applyState(js: JSONObject) {
+        guard = true
+        try {
+            curAnim = js.optInt("anim", -1)
+            val cur = entries.getOrNull(curAnim)
+            val name = cur?.title ?: names.getOrNull(curAnim) ?: "Nr. $curAnim"
+            val fps = js.optDouble("fps", 0.0)
+            val sb = StringBuilder("Verbunden: ${host}")
+            if (fps > 0) sb.append("  ·  ${"%.0f".format(fps)} Bilder/s")
+            sb.append("\nLäuft: $name")
+            val st = js.optString("status", "")
+            if (st.isNotEmpty() && st != "null") sb.append("\n$st")
+            statusText.text = sb.toString()
+            nowName.text = if (curAnim >= 0) name else "–"
+            nowSub.text = (cur?.cat ?: "") + (if (fps > 0) (if (cur != null) "  ·  " else "") + "${"%.0f".format(fps)} Bilder/s" else "")
+            if (!seekTouching) seek.progress = js.optInt("bright", 255)
+            autoSeconds = js.optInt("auto", 0)
+            for ((sec, b) in autoButtons) {
+                styleChip(b, sec == autoSeconds)
+            }
+            val imu = js.optInt("imu", -1)
+            when (imu) {
+                -1 -> { imuSwitch.visibility = View.GONE; imuInfo.text = "Kein Lagesensor aktiviert (pi_cube ohne --imu)." }
+                2 -> { imuSwitch.visibility = View.GONE; imuInfo.text = "Lagesensor nicht gefunden." }
+                else -> {
+                    imuSwitch.visibility = View.VISIBLE
+                    imuSwitch.isChecked = imu == 1 || imu == 3
+                    imuInfo.text = if (imu == 3) "An, liefert aber keine Werte." else if (imu == 1) "An: Kippen und Schütteln wirken." else "Aus: CubePi75 steht in Ruhelage."
+                }
+            }
+            serverAudio = js.optInt("au", -1)
+            if (js.has("img") && js.optString("img", "") != imgCur && !uploading) loadImgs()
+            if (curAnim != lastRendered) renderGrid()   // aktive Kachel hervorheben
+        } finally {
+            guard = false
+        }
+    }
+
+    private var serverAudio = -1
+
+    private fun updateMusicInfo() {
+        guard = true
+        try {
+            val running = AudioService.running
+            if (musicSwitch.isChecked != running && !musicStarting) musicSwitch.isChecked = running
+            val err = AudioService.error
+            musicInfo.text = when {
+                err != null -> "Fehler: $err"
+                serverAudio == -1 -> "CubePi75 nimmt keinen Ton an (pi_cube ohne --audio-udp 9876)."
+                running -> "Sendet: ${AudioService.packets} Pakete – Pegel ${AudioService.peak * 100 / 32767} %" + (if (AudioService.silentPackets > 150) " – NUR STILLE (Quelle erlaubt keinen Mitschnitt?)" else "") + when (serverAudio) { 2 -> " – CubePi75 empfängt Ton" ; 1 -> " – CubePi75 wartet auf Ton"; else -> " – Empfang an CubePi75 aus" }
+                else -> "Aus. Der Ton vom Handy geht an CubePi75. Nicht jede App erlaubt den Mitschnitt: YouTube und Instagram gehen, Spotify liefert nur Stille. Dann das Mikrofon wählen."
+            }
+            // Kurzfassung auf der Hauptseite: Pegelbalken und nur eine Meldung, wenn etwas nicht stimmt
+            levelBar.visibility = if (running) View.VISIBLE else View.GONE
+            levelBar.progress = AudioService.peak * 100 / 32767
+            musicHint.text = when {
+                err != null -> "Fehler: $err"
+                serverAudio == -1 -> "CubePi75 nimmt keinen Ton an."
+                running && AudioService.silentPackets > 150 ->
+                    if (micBox.isChecked) "Nur Stille: Das Mikrofon liefert nichts. Berechtigung prüfen."
+                    else "Nur Stille: Diese App erlaubt keinen Mitschnitt. In den Einstellungen das Mikrofon wählen."
+                else -> ""
+            }
+            musicHint.visibility = if (musicHint.text.isEmpty()) View.GONE else View.VISIBLE
+        } finally {
+            guard = false
+        }
+    }
+
+    private fun set(query: String) {
+        val h = host ?: run { Toast.makeText(this, "CubePi75 nicht verbunden", Toast.LENGTH_SHORT).show(); return }
+        io.execute {
+            val s = httpGet(h, "/api/set?$query", 2500)
+            if (s != null) {
+                try {
+                    val js = JSONObject(s)
+                    ui.post { applyState(js) }
+                } catch (_: Exception) {
+                }
+            } else {
+                ui.post { statusText.text = "$h antwortet nicht." }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- Musik
+
+    private var musicStarting = false
+
+    private fun startMusic() {
+        if (host == null) {
+            Toast.makeText(this, "CubePi75 nicht verbunden", Toast.LENGTH_SHORT).show()
+            musicSwitch.isChecked = false
+            return
+        }
+        musicStarting = true
+        val need = ArrayList<String>()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (need.isNotEmpty()) {
+            requestPermissions(need.toTypedArray(), 11)
+        } else {
+            proceedMusic()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != 11) return
+        val micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (micOk) {
+            proceedMusic()
+        } else {
+            Toast.makeText(this, "Ohne Mikrofon-Berechtigung kann Android keinen Ton abgreifen.", Toast.LENGTH_LONG).show()
+            musicStarting = false
+            guard = true; musicSwitch.isChecked = false; guard = false
+        }
+    }
+
+    private fun proceedMusic() {
+        if (micBox.isChecked) {
+            launchService(null, 0)
+        } else {
+            val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            @Suppress("DEPRECATION")
+            startActivityForResult(mpm.createScreenCaptureIntent(), 12)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 13) {
+            if (resultCode == RESULT_OK && data != null) {
+                val list = ArrayList<Uri>()
+                val cd = data.clipData
+                if (cd != null) {
+                    for (k in 0 until cd.itemCount) list.add(cd.getItemAt(k).uri)
+                } else {
+                    data.data?.let { list.add(it) }
+                }
+                if (list.isNotEmpty()) uploadUris(list)
+            }
+            return
+        }
+        if (requestCode != 12) return
+        if (resultCode == RESULT_OK && data != null) {
+            launchService(data, resultCode)
+        } else {
+            musicStarting = false
+            guard = true; musicSwitch.isChecked = false; guard = false
+        }
+    }
+
+    private fun launchService(data: Intent?, code: Int) {
+        val h = host ?: return
+        val i = Intent(this, AudioService::class.java)
+            .putExtra(AudioService.EXTRA_HOST, h)
+            .putExtra(AudioService.EXTRA_PORT, 9876)
+            .putExtra(AudioService.EXTRA_MIC, micBox.isChecked)
+        if (data != null) {
+            i.putExtra(AudioService.EXTRA_CODE, code)
+            i.putExtra(AudioService.EXTRA_DATA, data)
+        }
+        AudioService.error = null
+        startForegroundService(i)
+        set("audio=1")   // Tonempfang am Würfel einschalten
+        ui.postDelayed({ musicStarting = false }, 1500)
+    }
+
+    private fun stopMusic() {
+        startService(Intent(this, AudioService::class.java).setAction(AudioService.ACTION_STOP))
+        musicStarting = false
+    }
+
+    override fun onDestroy() {
+        ui.removeCallbacks(pollTask)
+        polling = false
+        super.onDestroy()
+    }
+}

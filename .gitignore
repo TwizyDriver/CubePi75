@@ -1,0 +1,22 @@
+# Build-Ergebnisse (Pi)
+pi/obj/
+pi/pi_cube
+pi/gl_test
+pi/test_*
+!pi/test_*.cpp
+!pi/test_*.h
+*.o
+__pycache__/
+# Laufzeitdaten auf dem Pi
+pi/bilder/
+pi/letzte_animation.txt
+pi/imu_kalibrierung.txt
+pi/imu_schalter.txt
+# Android
+android/build/
+android/app/build/
+android/.gradle/
+android/.idea/
+android/local.properties
+*.apk
+*.zip
