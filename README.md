@@ -57,7 +57,7 @@ Erste Versuche mit einem ESP32-S3 verliefen nicht so erfolgreich, deshalb läuft
 | Ordner | Was drin ist |
 |---|---|
 | [`pi/`](pi) | Software für den Raspberry Pi (C++17): Animationen, Webseite zur Bedienung, Musik-Empfang, WLAN-/Hotspot-Einrichtung, Tests. Eigene [README](pi/README.md) mit Verdrahtung, Bauen und Inbetriebnahme. |
-| [`android/`](android) | Android-App „CubePi75“ (Kotlin, ohne Fremdbibliotheken): Würfel finden, Animationen wählen, Helligkeit, Musik senden, eigene Bilder hochladen. Siehe [Anleitung](android/ANLEITUNG.md). |
+| [`android/`](android) | Android-App „CubePi75“ (Kotlin, ohne Fremdbibliotheken): Würfel finden, WLAN des Würfels einrichten, Animationen wählen, Helligkeit, Musik senden, eigene Bilder hochladen. Siehe [Anleitung](android/ANLEITUNG.md). |
 
 ## Schnellstart
 

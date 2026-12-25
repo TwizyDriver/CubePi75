@@ -26,6 +26,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
@@ -129,6 +130,13 @@ class MainActivity : Activity() {
     private val autoChoices = listOf(0 to "Aus", 10 to "10 s", 30 to "30 s", 60 to "1 min", 300 to "5 min")
 
     // ---------------------------------------------------------------- Aufbau
+
+    override fun onResume() {
+        super.onResume()
+        // Das Handy kann das WLAN gewechselt haben (z. B. in den Einstellungen): wieder an das aktuelle WLAN binden
+        bindToWifi()
+        if (this::wlanView.isInitialized && wlanView.visibility == View.VISIBLE) wlanRefresh()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -415,7 +423,8 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (galleryView.visibility == View.VISIBLE) showGallery(false)
+        if (wlanView.visibility == View.VISIBLE) showWlan(false)
+        else if (galleryView.visibility == View.VISIBLE) showGallery(false)
         else if (settingsView.visibility == View.VISIBLE) showSettings(false)
         else super.onBackPressed()
     }
@@ -609,7 +618,7 @@ class MainActivity : Activity() {
         val settingsBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(4), 0, dp(24))
-            addView(card(label("Verbindung", 16f, textCol, true), statusText, hostEdit, row(connectBtn, searchBtn)))
+            addView(card(label("Verbindung", 16f, textCol, true), statusText, hostEdit, row(connectBtn, searchBtn), button("WLAN des Würfels einrichten …") { showSettings(false); showWlan(true) }))
             addView(card(label("Lagesensor", 16f, textCol, true), imuSwitch, imuInfo))
             addView(card(label("Ton", 16f, textCol, true), micBox, musicInfo))
             addView(card(
@@ -653,6 +662,8 @@ class MainActivity : Activity() {
         container.addView(settingsView, FrameLayout.LayoutParams(MATCH, MATCH))
         galleryView = buildGallery()
         container.addView(galleryView, FrameLayout.LayoutParams(MATCH, MATCH))
+        wlanView = buildWlan()
+        container.addView(wlanView, FrameLayout.LayoutParams(MATCH, MATCH))
         if (!splashDone) {
             splashDone = true  // nur beim echten Start, nicht nach Drehen des Handys
             val splash = buildSplash()
@@ -766,6 +777,7 @@ class MainActivity : Activity() {
     private fun search() {
         if (searching) return
         searching = true
+        bindToWifi()
         statusText.text = "Suche CubePi75 im WLAN …"
         Thread {
             var found: String? = null
@@ -803,7 +815,7 @@ class MainActivity : Activity() {
                     connectTo(found)
                 } else {
                     host = null
-                    statusText.text = "CubePi75 nicht gefunden. Ist das Handy im selben WLAN? Adresse unten von Hand eintragen."
+                    statusText.text = "CubePi75 nicht gefunden. Ist das Handy im selben WLAN? Neuer Würfel ohne WLAN: unten „WLAN des Würfels einrichten“."
                 }
             }
         }.start()
@@ -817,12 +829,18 @@ class MainActivity : Activity() {
         listId = -1
         io.execute {
             val js = probe(h, 2500)
+            var hotspot = false
+            if (js != null && !wlanAsked) {
+                val r = request(h, "GET", "/api/wlan", null, 2000)
+                if (r != null && r.first == 200) hotspot = try { JSONObject(String(r.second, Charsets.UTF_8)).optString("status") == "hotspot" } catch (e: Exception) { false }
+            }
             ui.post {
                 if (js == null) {
                     statusText.text = "$h antwortet nicht."
                 } else {
                     applyState(js)
                     loadList()
+                    if (hotspot && wlanView.visibility != View.VISIBLE) askWlanSetup()
                 }
                 startPolling()
             }
@@ -853,6 +871,434 @@ class MainActivity : Activity() {
             }
             ui.post { updateMusicInfo() }
             ui.postDelayed(this, 2000)
+        }
+    }
+
+    // ---------------------------------------------------------------- WLAN einrichten (Ersteinrichtung im Hotspot-Betrieb)
+
+    private class WlanNet(val ssid: String, val sig: Int, val sec: String)
+
+    private lateinit var wlanView: View
+    private lateinit var wlanStateText: TextView
+    private lateinit var wlanInfoText: TextView
+    private lateinit var wlanResultText: TextView
+    private lateinit var wlanGuide: LinearLayout
+    private lateinit var wlanNetsBox: LinearLayout
+    private lateinit var wlanNote: TextView
+    private lateinit var wlanScanBtn: Button
+    private lateinit var wlanForm: LinearLayout
+    private lateinit var wlanFormName: TextView
+    private lateinit var wlanFormSec: TextView
+    private lateinit var wlanSsidEdit: EditText
+    private lateinit var wlanPwEdit: EditText
+    private lateinit var wlanShowPw: CheckBox
+    private lateinit var wlanHidBox: CheckBox
+    private lateinit var wlanGo: Button
+    private lateinit var wlanSavedBox: LinearLayout
+
+    private val wlanNets = ArrayList<WlanNet>()
+    private var wlanSel: WlanNet? = null     // gewähltes Netz aus der Liste
+    private var wlanManual = false           // Netzname von Hand eingeben
+    private var wlanStatus = ""              // suche | verbunden | hotspot
+    private var wlanAsked = false            // Hinweis "WLAN einrichten?" nur einmal je App-Start
+    private var wlanWaitReturn = false       // Auftrag gesendet: Würfel verlässt den Hotspot, Handy muss ins Heimnetz zurück
+    private var wlanLastSearch = 0L
+    private var wlanTicking = false
+
+    private fun showWlan(on: Boolean) {
+        wlanView.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) {
+            bindToWifi()
+            wlanRefresh()
+            if (!wlanTicking) {
+                wlanTicking = true
+                ui.postDelayed(wlanTick, 2000)
+            }
+        }
+    }
+
+    private val wlanTick = object : Runnable {
+        override fun run() {
+            if (wlanView.visibility != View.VISIBLE) { wlanTicking = false; return }
+            wlanRefresh()
+            ui.postDelayed(this, 2000)
+        }
+    }
+
+    /** Zustand und Netzliste vom Würfel holen (GET /api/wlan). */
+    private fun wlanRefresh() {
+        val h = host
+        io.execute {
+            var js: JSONObject? = null
+            if (h != null) {
+                val r = request(h, "GET", "/api/wlan", null, 2500)
+                if (r != null && r.first == 200) js = try { JSONObject(String(r.second, Charsets.UTF_8)) } catch (e: Exception) { null }
+            }
+            ui.post {
+                if (wlanView.visibility == View.VISIBLE) {
+                    if (js != null) applyWlan(js) else wlanOffline()
+                }
+            }
+        }
+    }
+
+    private fun wlanOffline() {
+        wlanGuide.visibility = View.VISIBLE
+        if (wlanWaitReturn) {
+            wlanStateText.text = "Der Würfel wechselt ins Heim-WLAN …"
+            wlanStateText.setTextColor(warn)
+            wlanInfoText.text = "Verbinde dein Handy jetzt wieder mit deinem normalen WLAN. Die App sucht den Würfel dann von selbst."
+        } else {
+            wlanStateText.text = "Würfel nicht erreichbar"
+            wlanStateText.setTextColor(bad)
+            wlanInfoText.text = "Verbinde das Handy mit dem Hotspot des Würfels (siehe unten) und komme dann hierher zurück."
+        }
+        // alle paar Sekunden neu suchen: nach dem Wechsel des Handy-WLANs ist der Würfel unter einer anderen Adresse erreichbar
+        val now = System.currentTimeMillis()
+        if (!searching && now - wlanLastSearch > 7000) {
+            wlanLastSearch = now
+            bindToWifi()
+            search()
+        }
+    }
+
+    private fun applyWlan(js: JSONObject) {
+        val avail = js.optBoolean("available", false)
+        val st = js.optString("status", "")
+        val info = js.optString("info", "")
+        wlanStatus = st
+        wlanGuide.visibility = View.GONE
+        when {
+            !avail -> {
+                wlanStateText.text = "Die WLAN-Verwaltung ist auf dem Würfel nicht eingerichtet."
+                wlanStateText.setTextColor(bad)
+                wlanInfoText.text = "Auf dem Pi install_net.sh ausführen (siehe README)."
+            }
+            st == "verbunden" -> {
+                wlanStateText.text = "Im WLAN verbunden"
+                wlanStateText.setTextColor(good)
+                wlanInfoText.text = info
+                if (wlanWaitReturn) {
+                    wlanWaitReturn = false
+                    wlanInfoText.text = "Fertig. Der Würfel ist jetzt im Heim-WLAN" + (if (info.isNotEmpty()) " ($info)" else "") + ". Er ist auch unter http://Cube75.local erreichbar."
+                }
+            }
+            st == "hotspot" -> {
+                wlanStateText.text = "Hotspot aktiv – noch kein WLAN"
+                wlanStateText.setTextColor(warn)
+                wlanInfoText.text = "Netz auswählen und Passwort eingeben."
+            }
+            else -> {
+                wlanStateText.text = "Suche …"
+                wlanStateText.setTextColor(dim)
+                wlanInfoText.text = info
+            }
+        }
+        // Ergebnis des letzten Auftrags: "verbinde X" | "ok …" | "fehler …"
+        val res = js.optString("result", "")
+        val k = res.substringBefore(' ')
+        val t = res.substringAfter(' ', "")
+        wlanResultText.text = when (k) {
+            "verbinde" -> "Verbinde mit $t …"
+            "ok" -> "✓ $t"
+            "fehler" -> "✗ $t"
+            else -> t
+        }
+        wlanResultText.setTextColor(when (k) { "ok" -> good; "fehler" -> bad; else -> warn })
+        wlanResultText.visibility = if (res.isEmpty()) View.GONE else View.VISIBLE
+        wlanNote.text = if (st == "hotspot")
+            "Die Liste stammt vom letzten Suchlauf. „Neu suchen“ schaltet den Hotspot für etwa 10 Sekunden ab; das Handy verbindet sich danach meist von selbst wieder."
+        else ""
+        wlanScanBtn.isEnabled = js.optBoolean("busy", false).not() && avail
+        // Netze
+        wlanNets.clear()
+        val arr = js.optJSONArray("nets")
+        if (arr != null) for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            wlanNets.add(WlanNet(o.optString("ssid"), o.optInt("sig"), o.optString("sec")))
+        }
+        renderWlanNets()
+        // gespeicherte Netze
+        wlanSavedBox.removeAllViews()
+        val sv = js.optJSONArray("saved")
+        if (sv == null || sv.length() == 0) {
+            wlanSavedBox.addView(label("keine", 13f, dim))
+        } else for (i in 0 until sv.length()) {
+            val nm = sv.optString(i)
+            val rowV = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(label(nm, 15f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                addView(button("Vergessen") { wlanForget(nm) }, LinearLayout.LayoutParams(WRAP, WRAP))
+            }
+            wlanSavedBox.addView(rowV, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+    }
+
+    private fun signalBars(sig: Int): String = when {
+        sig >= 75 -> "▂▄▆█"
+        sig >= 55 -> "▂▄▆"
+        sig >= 35 -> "▂▄"
+        else -> "▂"
+    }
+
+    private fun renderWlanNets() {
+        wlanNetsBox.removeAllViews()
+        if (wlanNets.isEmpty()) {
+            wlanNetsBox.addView(label("Keine Netze gefunden. „Neu suchen“ drücken.", 14f, dim))
+            return
+        }
+        for (n in wlanNets) {
+            val rowV = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(12), dp(4), dp(12))
+                isClickable = true
+                setOnClickListener { wlanChoose(n) }
+                addView(label(n.ssid, 16f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                if (n.sec.isNotEmpty()) addView(label("🔒", 14f, dim), LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(10) })
+                addView(label(signalBars(n.sig), 14f, good), LinearLayout.LayoutParams(WRAP, WRAP))
+            }
+            wlanNetsBox.addView(rowV, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+    }
+
+    private fun wlanChoose(n: WlanNet) {
+        wlanSel = n
+        wlanManual = false
+        wlanForm.visibility = View.VISIBLE
+        wlanFormName.text = n.ssid
+        wlanFormSec.text = if (n.sec.isNotEmpty()) "gesichert (${n.sec})" else "offenes Netz"
+        wlanSsidEdit.visibility = View.GONE
+        wlanHidBox.visibility = View.GONE
+        wlanPwEdit.visibility = if (n.sec.isNotEmpty()) View.VISIBLE else View.GONE
+        wlanShowPw.visibility = wlanPwEdit.visibility
+        wlanPwEdit.setText("")
+        wlanShowPw.isChecked = false
+        if (n.sec.isNotEmpty()) wlanPwEdit.requestFocus()
+    }
+
+    private fun wlanChooseManual() {
+        wlanSel = null
+        wlanManual = true
+        wlanForm.visibility = View.VISIBLE
+        wlanFormName.text = "Anderes Netz"
+        wlanFormSec.text = "Netzname und Passwort eingeben"
+        wlanSsidEdit.visibility = View.VISIBLE
+        wlanSsidEdit.setText("")
+        wlanHidBox.visibility = View.VISIBLE
+        wlanHidBox.isChecked = false
+        wlanPwEdit.visibility = View.VISIBLE
+        wlanShowPw.visibility = View.VISIBLE
+        wlanPwEdit.setText("")
+        wlanShowPw.isChecked = false
+        wlanSsidEdit.requestFocus()
+    }
+
+    private fun form(vararg kv: Pair<String, String>): ByteArray =
+        kv.joinToString("&") { URLEncoder.encode(it.first, "UTF-8") + "=" + URLEncoder.encode(it.second, "UTF-8") }.toByteArray(Charsets.UTF_8)
+
+    /** Auftrag an den Würfel (POST /api/wlan); onDone(ok, Fehlertext). */
+    private fun wlanPost(body: ByteArray, onDone: (Boolean, String) -> Unit) {
+        val h = host
+        if (h == null) { onDone(false, "Nicht mit dem Würfel verbunden"); return }
+        io.execute {
+            val r = request(h, "POST", "/api/wlan", body, 6000)
+            var ok = false
+            var err = "CubePi75 antwortet nicht"
+            if (r != null) {
+                try {
+                    val js = JSONObject(String(r.second, Charsets.UTF_8))
+                    ok = js.optBoolean("ok", false)
+                    err = js.optString("error", if (ok) "" else "Fehler ${r.first}")
+                } catch (e: Exception) {
+                    err = "Fehler ${r.first}"
+                }
+            }
+            ui.post { onDone(ok, err) }
+        }
+    }
+
+    private fun wlanConnect() {
+        val ssid = if (wlanManual) wlanSsidEdit.text.toString().trim() else (wlanSel?.ssid ?: "")
+        val needPw = wlanManual || (wlanSel?.sec ?: "").isNotEmpty()
+        val pw = if (needPw) wlanPwEdit.text.toString() else ""
+        if (ssid.isEmpty()) { Toast.makeText(this, "Bitte den Netznamen eingeben.", Toast.LENGTH_SHORT).show(); return }
+        if (pw.isNotEmpty() && (pw.length < 8 || pw.length > 63)) {
+            Toast.makeText(this, "Das Passwort muss 8 bis 63 Zeichen haben.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val hidden = wlanManual && wlanHidBox.isChecked
+        wlanGo.isEnabled = false
+        wlanPost(form("act" to "connect", "ssid" to ssid, "password" to pw, "hidden" to (if (hidden) "1" else "0"))) { ok, err ->
+            wlanGo.isEnabled = true
+            if (!ok) {
+                Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+            } else {
+                wlanForm.visibility = View.GONE
+                wlanPwEdit.setText("")
+                wlanSel = null
+                if (wlanStatus == "hotspot") wlanWaitReturn = true   // der Hotspot geht aus, das Handy verliert die Verbindung
+                wlanResultText.visibility = View.VISIBLE
+                wlanResultText.setTextColor(warn)
+                wlanResultText.text = "Auftrag gesendet: Verbinde mit $ssid …"
+                AlertDialog.Builder(this)
+                    .setTitle("Würfel verbindet sich")
+                    .setMessage(
+                        "Der Würfel verbindet sich jetzt mit „$ssid“.\n\n" +
+                        "Bei Erfolg zeigt er das grüne WLAN-Symbol und der Hotspot ist aus. Verbinde dein Handy dann wieder mit deinem normalen WLAN – die App findet den Würfel danach selbst.\n\n" +
+                        "Bei einem Fehler (zum Beispiel falsches Passwort) ist der Hotspot nach etwa einer Minute wieder da."
+                    )
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun wlanScan() {
+        val go = {
+            wlanPost(form("act" to "scan")) { ok, err ->
+                if (!ok) Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+                wlanRefresh()
+            }
+        }
+        if (wlanStatus == "hotspot") {
+            AlertDialog.Builder(this)
+                .setTitle("Neu suchen")
+                .setMessage("Für die Suche wird der Hotspot kurz abgeschaltet (etwa 10 Sekunden). Das Handy verbindet sich danach meist von selbst wieder. Fortfahren?")
+                .setPositiveButton("Suchen") { _, _ -> go() }
+                .setNegativeButton("Abbrechen", null)
+                .show()
+        } else go()
+    }
+
+    private fun wlanForget(name: String) {
+        AlertDialog.Builder(this)
+            .setTitle("Netz vergessen")
+            .setMessage("„$name“ vergessen?")
+            .setPositiveButton("Vergessen") { _, _ ->
+                wlanPost(form("act" to "forget", "name" to name)) { ok, err ->
+                    if (!ok) Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+                    wlanRefresh()
+                }
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    /** Einmalig je App-Start: Würfel ohne WLAN (Hotspot-Betrieb) erkannt, Einrichtung anbieten. */
+    private fun askWlanSetup() {
+        if (wlanAsked) return
+        wlanAsked = true
+        AlertDialog.Builder(this)
+            .setTitle("Würfel hat noch kein WLAN")
+            .setMessage("Der Würfel läuft im Hotspot-Betrieb. Soll das WLAN jetzt eingerichtet werden?")
+            .setPositiveButton("WLAN einrichten") { _, _ -> showWlan(true) }
+            .setNegativeButton("Später", null)
+            .show()
+    }
+
+    private fun buildWlan(): View {
+        wlanStateText = label("…", 17f, dim, true)
+        wlanInfoText = label("", 13f, dim)
+        wlanResultText = label("", 14f, warn).apply { visibility = View.GONE }
+        fun lp(top: Int) = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(top) }
+        val stateCard = card(label("Zustand", 16f, textCol, true), wlanStateText, wlanInfoText, wlanResultText)
+
+        // Anleitung für die Ersteinrichtung (nur sichtbar, solange der Würfel nicht erreichbar ist)
+        wlanGuide = card(
+            label("Ersteinrichtung", 16f, textCol, true),
+            label(
+                "1. Würfel einschalten. Hat er kein bekanntes WLAN, macht er nach ein bis zwei Minuten den Hotspot „Cube75“ auf.\n" +
+                "2. Handy mit dem Hotspot „Cube75“ verbinden (das Passwort hast du bei der Installation festgelegt). Fragt Android, ob die Verbindung ohne Internet bleiben soll, mit „Ja“ antworten.\n" +
+                "3. Zurück in diese App: Sie findet den Würfel und zeigt die WLAN-Netze in Reichweite.",
+                14f, dim
+            )
+        )
+        wlanGuide.addView(button("WLAN-Einstellungen des Handys öffnen") {
+            try { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (e: Exception) { Toast.makeText(this, "Einstellungen lassen sich nicht öffnen", Toast.LENGTH_SHORT).show() }
+        }, lp(8))
+        wlanGuide.addView(button("Würfel jetzt suchen") { bindToWifi(); search() }, lp(6))
+
+        wlanNetsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        wlanNote = label("", 12f, dim)
+        wlanScanBtn = button("Neu suchen") { wlanScan() }
+        val netsCard = card(label("Netze in Reichweite", 16f, textCol, true), wlanNetsBox)
+        netsCard.addView(wlanScanBtn, lp(8))
+        netsCard.addView(wlanNote, lp(6))
+
+        fun edit(hintText: String, pw: Boolean): EditText = EditText(this).apply {
+            hint = hintText
+            setHintTextColor(dim)
+            setTextColor(textCol)
+            textSize = 15f
+            setSingleLine(true)
+            inputType = if (pw) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            background = rounded(Color.rgb(36, 38, 54), 10)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        wlanFormName = label("", 17f, textCol, true)
+        wlanFormSec = label("", 13f, dim)
+        wlanSsidEdit = edit("Netzname", false).apply { visibility = View.GONE }
+        wlanPwEdit = edit("Passwort", true)
+        wlanShowPw = CheckBox(this).apply {
+            text = "Passwort anzeigen"
+            setTextColor(dim)
+            setOnCheckedChangeListener { _, on ->
+                val sel = wlanPwEdit.selectionEnd
+                wlanPwEdit.inputType = if (on) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                wlanPwEdit.setSelection(sel.coerceIn(0, wlanPwEdit.text.length))
+            }
+        }
+        wlanHidBox = CheckBox(this).apply { text = "verstecktes Netz"; setTextColor(dim); visibility = View.GONE }
+        wlanGo = button("Verbinden") { wlanConnect() }.apply { background = rounded(accent, 12) }
+        wlanForm = card(wlanFormName, wlanFormSec, wlanSsidEdit, wlanPwEdit, wlanShowPw, wlanHidBox)
+        wlanForm.addView(row(button("Abbrechen") { wlanForm.visibility = View.GONE; wlanSel = null }, wlanGo), lp(8))
+        wlanForm.visibility = View.GONE
+
+        val manualCard = card(label("Anderes Netz", 16f, textCol, true), button("Name selbst eingeben") { wlanChooseManual() })
+        wlanSavedBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val savedCard = card(label("Gespeicherte Netze", 16f, textCol, true), wlanSavedBox)
+
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(24))
+            addView(stateCard)
+            addView(wlanGuide)
+            addView(netsCard)
+            addView(wlanForm)
+            addView(manualCard)
+            addView(savedCard)
+        }
+        val back = TextView(this).apply {
+            text = "‹"
+            textSize = 34f
+            setTextColor(textCol)
+            gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(14), dp(4))
+            contentDescription = "Zurück"
+            isClickable = true
+            setOnClickListener { showWlan(false) }
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(back, LinearLayout.LayoutParams(WRAP, WRAP))
+            addView(label("WLAN einrichten", 20f, textCol, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dp(14), dp(10), dp(14), 0)
+            visibility = View.GONE
+            isClickable = true
+            addView(top, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) })
+            addView(ScrollView(this@MainActivity).apply {
+                isVerticalScrollBarEnabled = false
+                addView(body, FrameLayout.LayoutParams(MATCH, WRAP))
+            }, LinearLayout.LayoutParams(MATCH, 0, 1f))
         }
     }
 

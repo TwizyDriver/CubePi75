@@ -55,3 +55,15 @@ Nicht getestet: Der Code wurde ohne Android-SDK geschrieben und nie gebaut oder 
 - Farbe (ab Version 1.5): Original, Invertiert, Schwarzweiß oder Einfarbig (das Bild wird in einer Farbe deiner Wahl gezeigt, die Helligkeit bleibt). Das lässt sich auch später für jedes Bild ändern.
 - Fotos werden auf dem Handy auf höchstens 256 Pixel verkleinert. GIFs gehen unverändert an den Würfel (bis 12 MB) und laufen mit ihren Bilddauern.
 - Die Bilder liegen auf dem Pi im Ordner `~/pitest/bilder/` und sind auch über die Webseite des Würfels erreichbar.
+
+## WLAN einrichten (ab Version 1.6)
+
+Beim ersten Einschalten kennt der Würfel noch kein WLAN und macht nach ein bis zwei Minuten einen eigenen Hotspot auf. Damit lässt sich das Heim-WLAN direkt aus der App einrichten:
+
+1. Handy mit dem Hotspot **Cube75** verbinden. Fragt Android, ob die Verbindung ohne Internet bleiben soll: **Ja**.
+2. App öffnen. Sie findet den Würfel unter 10.42.0.1 und fragt „WLAN einrichten?“. Alternativ: Einstellungen (⚙) → **WLAN des Würfels einrichten …**
+3. Auf **Neu suchen** tippen (der Hotspot ist dabei etwa 10 Sekunden aus, das Handy verbindet sich meist von selbst neu), dein Netz antippen, Passwort eingeben, **Verbinden**. Ein verstecktes Netz: „Name selbst eingeben“.
+4. Der Würfel verlässt den Hotspot. Handy wieder mit dem normalen WLAN verbinden. Die App sucht den Würfel selbst (auch unter http://Cube75.local erreichbar).
+
+Falsches Passwort: Nach etwa einer Minute ist der Hotspot wieder da, die App zeigt „fehler …“. Gespeicherte Netze lassen sich dort auch vergessen.
+Das Passwort wird nur an den Würfel gesendet und nirgends in der App gespeichert.
