@@ -67,3 +67,11 @@ Beim ersten Einschalten kennt der Würfel noch kein WLAN und macht nach ein bis 
 
 Falsches Passwort: Nach etwa einer Minute ist der Hotspot wieder da, die App zeigt „fehler …“. Gespeicherte Netze lassen sich dort auch vergessen.
 Das Passwort wird nur an den Würfel gesendet und nirgends in der App gespeichert.
+
+## Firmware-Update (ab Version 1.8)
+
+Die Pi-Software des Würfels lässt sich aus der App aktualisieren: Einstellungen (⚙) → **Firmware des Würfels** → „Firmware-Datei wählen und installieren …“ → die Zip-Datei der Pi-Software (z. B. `pitest.zip`) wählen → bestätigen.
+
+Der Würfel baut die Software selbst und zeigt dabei die Prozentzahl und einen Balken auf allen Seiten. Die App zeigt denselben Fortschritt (Hochladen, Prüfen, Bauen, Einsetzen, Neustart). Beim Neustart ist der Würfel etwa 10 bis 30 Sekunden nicht erreichbar, das ist normal. Am Ende zeigt das Start-Logo die neue Version („V1.1“). Bei einem Fehler bleibt oder kommt die alte Version zurück, die App zeigt dann die Fehlermeldung.
+
+Dasselbe geht im Browser unter `http://Cube75.local/firmware`. Die erste Version mit dieser Funktion muss einmal wie bisher von Hand auf den Pi (siehe Pi-README), danach geht alles über App oder Browser.

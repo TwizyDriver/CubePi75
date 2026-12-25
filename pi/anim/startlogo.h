@@ -18,7 +18,8 @@ class StartLogo : public Animation {
   void render(Frame &f) override;
   bool finished() const { return done_; }
   // Abschnitte in Sekunden (Anfang, Ende); dazwischen kurze dunkle Pausen
-  static constexpr float kLogoEnd = 3.8f, kWord1Begin = 4.0f, kWord1End = 6.1f, kWord2Begin = 6.3f, kTotal = 8.5f;
+  // danach als letzter Abschnitt die Firmware-Version ("V1.0")
+  static constexpr float kLogoEnd = 3.8f, kWord1Begin = 4.0f, kWord1End = 6.1f, kWord2Begin = 6.3f, kWord2End = 8.3f, kVerBegin = 8.5f, kTotal = 10.8f;
   float time() const { return t_; }
   void set_time(float t) { t_ = t; }  // zum Testen
 
@@ -31,6 +32,10 @@ class StartLogo : public Animation {
   struct Hex { float ox, oy, i00, i01, i10, i11; };
   Hex hex_[3];
   float cell_px_;
+  // Version als Punktschrift: "V" + kVersion, hoechstens 6 Zeichen
+  struct VGlyph { uint8_t row[7]; };
+  VGlyph ver_[6];
+  int ver_n_ = 0;
 };
 
 }  // namespace cube

@@ -42,7 +42,7 @@ button.del{color:#ff9b9b}
 #ist.bad{color:#ff9b9b}
 </style></head><body>
 <div id="err" hidden>Keine Verbindung zum Würfel</div>
-<div class="top"><img class="logo" src="/logo.svg" alt="CubePi75"><a href="/wlan" style="color:#79b8ff;text-decoration:none;font-size:14px">WLAN ▶</a></div>
+<div class="top"><img class="logo" src="/logo.svg" alt="CubePi75"><span style="font-size:14px"><a href="/firmware" style="color:#79b8ff;text-decoration:none">Firmware</a> &nbsp;·&nbsp; <a href="/wlan" style="color:#79b8ff;text-decoration:none">WLAN ▶</a></span></div>
 <div class="card"><div id="now">…</div><div id="sub"></div></div>
 <div class="row"><button id="bp">◀ Zurück</button><button id="bs">Schritt</button><button id="bn">Weiter ▶</button></div>
 <div class="card">

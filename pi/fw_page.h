@@ -1,0 +1,95 @@
+// Firmware-Seite des Wuerfels (eine Datei, ohne externe Ressourcen): Version anzeigen, Zip-Datei der Pi-Software hochladen und
+// den Fortschritt (Hochladen, Pruefen, Bauen, Neustart) verfolgen. Gehoert zu cube-update.sh.
+#pragma once
+
+static const char kFwPage[] = R"HTML(<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CubePi75 · Firmware</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>
+:root{color-scheme:dark;--bg:#0e1116;--card:#171c24;--line:#2a3340;--fg:#e8edf3;--mut:#8a96a6;--on:#1f6feb}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0 auto;max-width:640px;padding:12px 12px 40px;background:var(--bg);color:var(--fg);font:16px/1.3 system-ui,sans-serif}
+a{color:#79b8ff;text-decoration:none}
+h1{font-size:15px;font-weight:600;color:var(--mut);margin:14px 2px 6px}
+.card{background:var(--card);border-radius:12px;padding:12px;margin:8px 0}
+#ver{font-size:26px;font-weight:700}
+.mut{color:var(--mut);font-size:14px}
+button{min-height:46px;width:100%;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font:inherit}
+button.go{background:var(--on);border-color:var(--on);font-weight:600}
+button:disabled{opacity:.5}
+input[type=file]{width:100%;margin:6px 0;color:var(--mut)}
+.bar{height:14px;background:#0e1116;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:10px 0 6px}
+.bar>i{display:block;height:100%;width:0;background:#e3b341;transition:width .4s}
+#msg{font-size:17px;font-weight:600;min-height:1.3em}
+.ok{color:#7ee787}.bad{color:#ff9b97}.run{color:#e3b341}
+</style></head><body>
+<div style="display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px"><img src="/logo.svg" alt="CubePi75" style="height:38px;width:auto;display:block"><a href="/">◀ Steuerung</a></div>
+<h1>Installierte Firmware</h1>
+<div class="card"><div id="ver">…</div><div class="mut" id="sub"></div></div>
+<h1>Neue Firmware</h1>
+<div class="card" id="up">
+  <div class="mut">Zip-Datei der Pi-Software wählen (z. B. pitest.zip). Der Würfel baut sie selbst und zeigt den Fortschritt als Prozentzahl. Dauer: Sekunden bis wenige Minuten, bei Fehlern bleibt die alte Version.</div>
+  <input id="file" type="file" accept=".zip,application/zip">
+  <button id="go" class="go" disabled>Hochladen und installieren</button>
+</div>
+<div class="card" id="prog" hidden>
+  <div id="msg">…</div>
+  <div class="bar"><i id="b"></i></div>
+  <div class="mut" id="pt"></div>
+</div>
+<script>
+var $=function(i){return document.getElementById(i)};
+var oldVer=null,busy=false,watching=false,lostSince=0;
+var NAMES={upload:"Hochladen",check:"Prüfen",build:"Bauen",swap:"Einsetzen",restart:"Neustart",done:"Fertig",error:"Fehler"};
+function show(s){
+  $("ver").textContent="Version "+s.ver;
+  $("sub").textContent=s.available?"":"Update-Skript fehlt auf dem Würfel";
+  var ph=s.phase;
+  if(!watching&&!s.running)return;
+  $("prog").hidden=false;
+  var run=s.running;
+  $("msg").className=ph==="error"?"bad":ph==="done"?"ok":"run";
+  $("msg").textContent=(NAMES[ph]||ph)+(s.text?": "+s.text:"");
+  $("b").style.width=s.pct+"%";
+  $("b").style.background=ph==="error"?"#da3633":ph==="done"?"#2ea043":"#e3b341";
+  $("pt").textContent=s.pct+" %";
+  if(ph==="done"){
+    if(oldVer!==null&&s.ver===oldVer)$("pt").textContent="100 % (Version unverändert: "+s.ver+")";
+    watching=false;busy=false;$("go").disabled=!$("file").files.length;
+  }
+  if(ph==="error"){watching=false;busy=false;$("go").disabled=!$("file").files.length}
+}
+function poll(){
+  fetch("/api/fw",{cache:"no-store"}).then(function(r){return r.json()}).then(function(s){
+    lostSince=0;if(oldVer===null)oldVer=s.ver;show(s);
+  }).catch(function(){
+    // beim Neustart ist der Würfel etwa 10 bis 30 s nicht erreichbar
+    if(watching){
+      if(!lostSince)lostSince=Date.now();
+      $("prog").hidden=false;$("msg").className="run";$("msg").textContent="Neustart: Würfel startet neu …";
+      if(Date.now()-lostSince>120000){$("msg").className="bad";$("msg").textContent="Würfel antwortet nicht mehr. Bitte Strom aus/an und Seite neu laden.";watching=false}
+    }
+  });
+}
+$("file").onchange=function(){$("go").disabled=busy||!$("file").files.length};
+$("go").onclick=function(){
+  var f=$("file").files[0];if(!f)return;
+  if(!confirm("Firmware „"+f.name+"“ installieren? Der Würfel startet danach neu."))return;
+  busy=true;watching=true;$("go").disabled=true;$("prog").hidden=false;
+  $("msg").className="run";$("msg").textContent="Hochladen …";$("b").style.width="0";$("b").style.background="#e3b341";
+  var x=new XMLHttpRequest();
+  x.open("POST","/api/fw/up");
+  x.setRequestHeader("Content-Type","application/octet-stream");
+  x.upload.onprogress=function(e){if(e.lengthComputable){var p=Math.round(100*e.loaded/e.total);$("pt").textContent="Hochladen "+p+" %";$("b").style.width=(p/10)+"%"}};
+  x.onload=function(){
+    var r=null;try{r=JSON.parse(x.responseText)}catch(e){}
+    if(!r||!r.ok){busy=false;watching=false;$("go").disabled=false;$("msg").className="bad";$("msg").textContent="Fehler: "+(r&&r.error?r.error:"Antwort fehlt");}
+  };
+  x.onerror=function(){busy=false;watching=false;$("go").disabled=false;$("msg").className="bad";$("msg").textContent="Upload fehlgeschlagen (Verbindung weg?)"};
+  x.send(f);
+};
+poll();setInterval(poll,1500);
+</script></body></html>
+)HTML";

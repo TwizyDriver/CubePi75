@@ -9,7 +9,7 @@ GL ?= 1
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter
 ANIM = anim/anim.cpp anim/geom.cpp anim/sand.cpp anim/effects.cpp anim/patterns.cpp anim/life.cpp anim/skin.cpp anim/toys.cpp anim/motion_sim.cpp \
        anim/audio.cpp anim/energy.cpp anim/viz.cpp anim/walk.cpp anim/nature.cpp anim/games.cpp anim/xmas.cpp anim/clockviz.cpp anim/world.cpp \
-       anim/art.cpp anim/cells.cpp anim/draw.cpp anim/rubik.cpp anim/circuit.cpp anim/shuffle.cpp anim/sport.cpp anim/pacman.cpp anim/holo.cpp anim/eyecatch.cpp anim/cosmos.cpp anim/gen.cpp anim/dust.cpp anim/startlogo.cpp anim/gifdec.cpp anim/bild.cpp anim/bildweb.cpp anim/registry.cpp anim/webctl.cpp
+       anim/art.cpp anim/cells.cpp anim/draw.cpp anim/rubik.cpp anim/circuit.cpp anim/shuffle.cpp anim/sport.cpp anim/pacman.cpp anim/holo.cpp anim/eyecatch.cpp anim/cosmos.cpp anim/gen.cpp anim/dust.cpp anim/startlogo.cpp anim/version.cpp anim/fwprogress.cpp anim/fwstatus.cpp anim/gifdec.cpp anim/bild.cpp anim/bildweb.cpp anim/registry.cpp anim/webctl.cpp
 OBJ = $(ANIM:anim/%.cpp=obj/%.o)
 # Aendert sich ein Header, werden alle Objektdateien neu gebaut (sonst bleiben Objekte mit altem Klassenaufbau stehen und stuerzen ab)
 HDRS = $(wildcard anim/*.h)
@@ -28,7 +28,7 @@ obj/pi_audio.o: pi_audio.cpp pi_audio.h $(HDRS) | obj
 	$(CXX) $(CXXFLAGS) -Ianim -c -o $@ pi_audio.cpp
 obj/pi_test.o: pi_test.cpp pi_test.h $(HDRS) | obj
 	$(CXX) $(CXXFLAGS) -Ianim -c -o $@ pi_test.cpp
-obj/pi_web.o: pi_web.cpp pi_web.h web_page.h wifi_page.h web_logo.h $(HDRS) | obj
+obj/pi_web.o: pi_web.cpp pi_web.h web_page.h wifi_page.h fw_page.h web_logo.h $(HDRS) | obj
 	$(CXX) $(CXXFLAGS) -Ianim -c -o $@ pi_web.cpp
 obj/pi_cube.o: pi_cube.cpp pi_audio.h copy_pool.h imu.h pi_map.h pi_layout.h gl_cube.h pi_web.h $(HDRS) | obj
 	$(CXX) $(CXXFLAGS) $(GLFLAGS) -Ianim -I$(RGB_LIB)/include -c -o $@ pi_cube.cpp
@@ -42,12 +42,14 @@ pi_cube: obj/pi_cube.o obj/pi_web.o obj/pi_audio.o obj/pi_test.o $(OBJ) $(GLOBJ)
 	$(CXX) -o $@ $^ -L$(RGB_LIB)/lib -lrgbmatrix $(GLLIBS) -lrt -lm -lpthread
 gl_test: gl_test.cpp $(GLOBJ) $(OBJ)
 	$(CXX) $(CXXFLAGS) -Ianim -o $@ gl_test.cpp $(GLOBJ) $(OBJ) $(GLLIBS) -lm -lpthread
-test_web: test_web.cpp pi_web.cpp pi_web.h web_page.h wifi_page.h web_logo.h $(OBJ)
+test_web: test_web.cpp pi_web.cpp pi_web.h web_page.h wifi_page.h fw_page.h web_logo.h $(OBJ)
 	$(CXX) $(CXXFLAGS) -Ianim -o $@ test_web.cpp pi_web.cpp $(OBJ) -lm -lpthread
 test_pattern: test_pattern.cpp pi_test.cpp pi_test.h $(OBJ)
 	$(CXX) $(CXXFLAGS) -Ianim -o $@ test_pattern.cpp pi_test.cpp $(OBJ) -lm -lpthread
 test_geo: test_geo.cpp gl_geo.cpp $(OBJ)
 	$(CXX) $(CXXFLAGS) -Ianim -o $@ test_geo.cpp gl_geo.cpp $(OBJ) -lm -lpthread
+test_fw: test_fw.cpp $(OBJ)
+	$(CXX) $(CXXFLAGS) -Ianim -o $@ test_fw.cpp $(OBJ) -lm -lpthread
 test_map: test_map.cpp pi_map.h
 	$(CXX) $(CXXFLAGS) -Ianim -o $@ test_map.cpp
 test_copy: test_copy.cpp copy_pool.h pi_map.h $(OBJ)
@@ -75,7 +77,9 @@ test_bild: test_bild.cpp $(OBJ)
 	$(CXX) $(CXXFLAGS) -Ianim -o $@ test_bild.cpp $(OBJ) -lm -lpthread
 test_imu: test_imu.cpp imu.h
 	$(CXX) $(CXXFLAGS) -o $@ test_imu.cpp -lpthread
-test: test_map test_geo test_web test_pattern test_copy test_imu test_sand test_pacman test_holo test_eye test_cosmos test_gen test_dust test_startlogo test_bild test_audio
+test: test_fw test_map test_geo test_web test_pattern test_copy test_imu test_sand test_pacman test_holo test_eye test_cosmos test_gen test_dust test_startlogo test_bild test_audio
+	./test_fw
+	bash -n cube-update.sh
 	./test_map
 	./test_imu
 	./test_sand

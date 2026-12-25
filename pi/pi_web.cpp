@@ -3,6 +3,7 @@
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <ifaddrs.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -21,6 +22,9 @@
 #include "web_logo.h"
 #include "bild.h"
 #include "bildweb.h"
+#include "fw_page.h"
+#include "fwstatus.h"
+#include "version.h"
 
 namespace piweb {
 
@@ -189,6 +193,117 @@ std::string Server::wlan_post(const std::string &body) {
   return "{\"ok\":true}";
 }
 
+// ------------------------------------------------------------------- Firmware-Update
+
+namespace {
+constexpr size_t kMaxFwZip = 24u * 1024u * 1024u;   // die Software ist gut 1 MB gross
+constexpr size_t kMinFwZip = 1024;
+}  // namespace
+
+std::string Server::fw_json() const {
+  std::string j = "{\"ver\":\"" + cube::json_escape(cube::kVersion) + "\"";
+  const bool avail = !fw_script_.empty() && access(fw_script_.c_str(), R_OK) == 0;
+  j += std::string(",\"available\":") + (avail ? "true" : "false");
+  cube::fw::Status st;
+  double age = 0;
+  if (!fw_status_.empty() && cube::fw::read_status_file(fw_status_, st, age)) {
+    const bool run = cube::fw::active_now(st, age);
+    // ein gemeldeter, aber lange nicht aktualisierter Lauf ist abgebrochen (z. B. Stromausfall)
+    const char *ph = (cube::fw::running(st.phase) && !run) ? "error" : cube::fw::phase_name(st.phase);
+    const std::string text = (cube::fw::running(st.phase) && !run) ? "Update abgebrochen" : st.text;
+    j += std::string(",\"phase\":\"") + ph + "\",\"pct\":" + std::to_string(st.pct) + ",\"text\":\"" + cube::json_escape(text.c_str()) + "\"";
+    j += std::string(",\"running\":") + (run ? "true" : "false") + ",\"age\":" + std::to_string((int)age);
+  } else {
+    j += ",\"phase\":\"none\",\"pct\":0,\"text\":\"\",\"running\":false,\"age\":0";
+  }
+  j += "}";
+  return j;
+}
+
+// Zip-Datei aus dem Body der Anfrage in work/upload.zip speichern (Fortschritt 0..10 % in der Statusdatei) und cube-update.sh starten.
+std::string Server::fw_upload(int cfd, std::string &have, size_t need) {
+  auto fail = [](const char *m) { return std::string("{\"ok\":false,\"error\":\"") + m + "\"}"; };
+  if (fw_script_.empty() || access(fw_script_.c_str(), R_OK) != 0) return fail("Update-Skript cube-update.sh fehlt");
+  if (geteuid() != 0) return fail("pi_cube laeuft nicht als root, das Update braucht root (systemd-Dienst?)");
+  if (need < kMinFwZip) return fail("Die Datei ist zu klein oder die Laenge fehlt");
+  if (need > kMaxFwZip) return fail("Die Datei ist zu gross");
+  {
+    cube::fw::Status st;
+    double age = 0;
+    if (cube::fw::read_status_file(fw_status_, st, age) && cube::fw::active_now(st, age)) return fail("Es laeuft schon ein Update");
+  }
+  mkdir(fw_work_.c_str(), 0755);
+  const std::string part = fw_work_ + "/upload.zip.part", zip = fw_work_ + "/upload.zip";
+  const int fd = open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+  if (fd < 0) return fail("Zwischenspeicher nicht beschreibbar");
+  struct timeval tv {15, 0};
+  setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+  size_t got = 0;
+  int last_pct = -1;
+  bool ok = true;
+  char magic[4] = {0, 0, 0, 0};
+  auto put = [&](const char *d, size_t n) {
+    if (got < 4) memcpy(magic + got, d, std::min<size_t>(n, 4 - got));
+    size_t off = 0;
+    while (off < n) {
+      const ssize_t w = write(fd, d + off, n - off);
+      if (w <= 0) { ok = false; return; }
+      off += (size_t)w;
+    }
+    got += n;
+  };
+  auto report = [&]() {
+    const int pct = (int)(10 * got / need);
+    if (pct != last_pct) {
+      last_pct = pct;
+      cube::fw::Status s;
+      s.phase = cube::fw::Phase::Upload; s.pct = pct;
+      s.text = "Hochladen " + std::to_string(100 * got / need) + " %";
+      cube::fw::write_status_file(fw_status_, s);
+    }
+  };
+  report();
+  if (!have.empty()) { put(have.data(), std::min(have.size(), need)); report(); }
+  std::vector<char> chunk(65536);
+  while (ok && got < need) {
+    const ssize_t n = recv(cfd, chunk.data(), std::min(chunk.size(), need - got), 0);
+    if (n <= 0) { ok = false; break; }
+    put(chunk.data(), (size_t)n);
+    report();
+  }
+  close(fd);
+  auto fail_status = [&](const char *m) {
+    cube::fw::Status s;
+    s.phase = cube::fw::Phase::Error; s.pct = 100; s.text = m;
+    cube::fw::write_status_file(fw_status_, s);
+    unlink(part.c_str());
+    return fail(m);
+  };
+  if (!ok || got != need) return fail_status("Upload unterbrochen");
+  if (memcmp(magic, "PK\x03\x04", 4) != 0) return fail_status("Das ist keine Zip-Datei");
+  if (rename(part.c_str(), zip.c_str()) != 0) return fail_status("Zwischenspeicher nicht umbenennbar");
+  {
+    cube::fw::Status s;
+    s.phase = cube::fw::Phase::Check; s.pct = 10; s.text = "Datei pruefen";
+    cube::fw::write_status_file(fw_status_, s);
+  }
+  // cube-update.sh als eigenen Dienst starten: systemd-run kehrt sofort zurueck (--no-block)
+  const pid_t pid = fork();
+  if (pid < 0) return fail_status("Prozess konnte nicht gestartet werden");
+  if (pid == 0) {
+    const int dn = open("/dev/null", O_RDWR);
+    if (dn >= 0) { dup2(dn, 0); dup2(dn, 1); dup2(dn, 2); }
+    execlp("systemd-run", "systemd-run", "--unit=cube-update", "--collect", "--no-block", "--quiet", "/bin/bash", fw_script_.c_str(), zip.c_str(), (char *)nullptr);
+    _exit(127);
+  }
+  int wst = 0;
+  waitpid(pid, &wst, 0);
+  if (!WIFEXITED(wst) || WEXITSTATUS(wst) != 0) return fail_status("Update-Dienst startet nicht (laeuft schon einer? systemd-run vorhanden?)");
+  printf("Firmware-Update gestartet (%zu Bytes).\n", got);
+  fflush(stdout);
+  return "{\"ok\":true}";
+}
+
 bool Server::start(int port, const std::vector<std::string> &names, std::string &err) {
   stop();
   std::vector<const char *> n;
@@ -261,7 +376,7 @@ std::string Server::state_body() {
   std::string js = cube::state_json(a, count_, b, au, f, st.c_str(), false, ip_.c_str());
   if (!js.empty() && js.back() == '}') {
     js.pop_back();
-    js += ",\"lid\":" + std::to_string(list_id_) + ",\"imu\":" + std::to_string(imu_.load()) + ",\"au\":" + std::to_string(audio_.load()) + ",\"img\":\"" + cube::bild::store().current_id() + "\"}";
+    js += ",\"lid\":" + std::to_string(list_id_) + ",\"imu\":" + std::to_string(imu_.load()) + ",\"au\":" + std::to_string(audio_.load()) + ",\"img\":\"" + cube::bild::store().current_id() + "\",\"ver\":\"" + cube::json_escape(cube::kVersion) + "\"}";
   }
   return js;
 }
@@ -319,6 +434,10 @@ void Server::handle(int cfd) {
     for (auto &ch : lower) ch = (char)tolower((unsigned char)ch);
     const size_t cl = lower.find("content-length:");
     size_t need = cl == std::string::npos ? 0 : (size_t)std::max(0L, atol(lower.c_str() + cl + 15));
+    if (r.method == "POST" && r.path == "/api/fw/up") {   // Firmware-Zip: wird direkt in eine Datei geschrieben, nicht im Speicher gehalten
+      send_all(cfd, reply("200 OK", "application/json; charset=utf-8", fw_upload(cfd, body, need)));
+      return;
+    }
     const bool big_ok = r.method == "POST" && r.path == "/api/img/up";   // nur das Hochladen eines Bildes darf gross sein
     const size_t limit = big_ok ? cube::bild::Store::kMaxUpload : 2048;
     if (need > limit) { send_all(cfd, reply("413 Payload Too Large", "text/plain", "too large")); return; }
@@ -355,6 +474,10 @@ void Server::handle(int cfd) {
     send_all(cfd, reply("200 OK", kJson, state_body()));
   } else if (r.path == "/wlan" && r.method == "GET") {
     send_all(cfd, reply("200 OK", "text/html; charset=utf-8", kWifiPage));
+  } else if (r.path == "/firmware" && r.method == "GET") {
+    send_all(cfd, reply("200 OK", "text/html; charset=utf-8", kFwPage));
+  } else if (r.path == "/api/fw" && r.method == "GET") {
+    send_all(cfd, reply("200 OK", kJson, fw_json()));
   } else if (r.path == "/api/wlan" && r.method == "GET") {
     send_all(cfd, reply("200 OK", kJson, wlan_json()));
   } else if (r.path == "/api/wlan" && r.method == "POST") {

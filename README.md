@@ -43,6 +43,7 @@ Bedienung per Webseite (Screenshots vom Pi-Webserver) und per Android-App:
 | Treiberplatine | Adafruit Triple LED Matrix Bonnet für den Raspberry Pi |
 | Lagesensor | MPU6050 (optional) |
 | Bedienung | Webseite auf dem Pi, Android-App, Musik vom Handy oder Windows-PC |
+| Firmware | Versionsnummer im Start-Logo; Update per Webseite oder App: Zip hochladen, der Pi baut selbst (Fortschritt in % auf dem Würfel), bei Fehlern automatisch zurück auf die alte Version |
 
 Die Gesamthöhe ergibt sich aus der Konstruktionsdatei des Sockels unter der Annahme, dass die Stabachsen auf den Würfelkanten liegen; sie ist auf wenige Millimeter genau gerechnet, nicht gemessen.
 
@@ -56,7 +57,7 @@ Erste Versuche mit einem ESP32-S3 verliefen nicht so erfolgreich, deshalb läuft
 
 | Ordner | Was drin ist |
 |---|---|
-| [`pi/`](pi) | Software für den Raspberry Pi (C++17): Animationen, Webseite zur Bedienung, Musik-Empfang, WLAN-/Hotspot-Einrichtung, Tests. Eigene [README](pi/README.md) mit Verdrahtung, Bauen und Inbetriebnahme. |
+| [`pi/`](pi) | Software für den Raspberry Pi (C++17): Animationen, Webseite zur Bedienung, Musik-Empfang, WLAN-/Hotspot-Einrichtung, Firmware-Update, Tests. Eigene [README](pi/README.md) mit Verdrahtung, Bauen und Inbetriebnahme. |
 | [`android/`](android) | Android-App „CubePi75“ (Kotlin, ohne Fremdbibliotheken): Würfel finden, WLAN des Würfels einrichten, Animationen wählen, Helligkeit, Musik senden, eigene Bilder hochladen. Siehe [Anleitung](android/ANLEITUNG.md). |
 
 ## Schnellstart

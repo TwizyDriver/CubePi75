@@ -14,6 +14,8 @@
 
 #include "bild.h"
 #include "pi_web.h"
+#include "version.h"
+#include "fwstatus.h"
 
 static int g_fail = 0;
 #define CHECK(c) do { if (!(c)) { printf("FEHLER Zeile %d: %s\n", __LINE__, #c); g_fail++; } } while (0)
@@ -153,6 +155,28 @@ int main() {
   CHECK(!s.poll(c));
   CHECK(http(port, "GET / HTTP/1.1\r\n\r\n").find("aub") != std::string::npos);
 
+
+  // Firmware: Version im Zustand, Seite, Statusdatei, Upload-Pruefungen (ohne Skript wird abgelehnt)
+  {
+    CHECK(http(port, "GET /api/state HTTP/1.1\r\n\r\n").find(std::string("\"ver\":\"") + cube::kVersion + "\"") != std::string::npos);
+    CHECK(http(port, "GET /firmware HTTP/1.1\r\n\r\n").find("Firmware") != std::string::npos);
+    CHECK(http(port, "GET / HTTP/1.1\r\n\r\n").find("/firmware") != std::string::npos);
+    std::string f = http(port, "GET /api/fw HTTP/1.1\r\n\r\n");
+    CHECK(f.find("\"available\":false") != std::string::npos && f.find("\"running\":false") != std::string::npos);
+    CHECK(http(port, "POST /api/fw/up HTTP/1.1\r\nContent-Length: 4\r\n\r\nabcd").find("\"ok\":false") != std::string::npos);
+    const char *stf = "/tmp/test_web_fwstatus";
+    piweb::Server fs;
+    std::string e2;
+    CHECK(fs.start(18120, {"a"}, e2));
+    fs.set_fw(stf, "/tmp/gibt_es_nicht.sh", "/tmp/test_web_fwwork");
+    cube::fw::Status st1; st1.phase = cube::fw::Phase::Build; st1.pct = 42; st1.text = "Bauen (3/7)";
+    CHECK(cube::fw::write_status_file(stf, st1));
+    f = http(18120, "GET /api/fw HTTP/1.1\r\n\r\n");
+    CHECK(f.find("\"phase\":\"build\"") != std::string::npos && f.find("\"pct\":42") != std::string::npos && f.find("\"running\":true") != std::string::npos);
+    CHECK(http(18120, "POST /api/fw/up HTTP/1.1\r\nContent-Length: 4\r\n\r\nabcd").find("Skript") != std::string::npos);
+    unlink(stf);
+    fs.stop();
+  }
 
   // url_decode / form_get
   CHECK(piweb::url_decode("a+b%20c%C3%BC%3A") == "a b c\xC3\xBC:");

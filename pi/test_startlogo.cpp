@@ -29,9 +29,9 @@ int main() {
   StartLogo *s = dynamic_cast<StartLogo *>(a.get());
   CHECK(s != nullptr);
   Frame f;
-  // Zeitleiste: aus, Aufbau, Logo voll, Pause, Cube, Pause, Pi75, Ende
+  // Zeitleiste: aus, Aufbau, Logo voll, Pause, Cube, Pause, Pi75, Pause, Version, Ende
   struct Pt { float t; int min_lit, max_lit; };
-  const Pt pts[] = {{0.02f, 0, 400}, {1.0f, 300, 9000}, {3.0f, 1500, 9000}, {3.95f, 0, 0}, {5.2f, 300, 4000}, {6.2f, 0, 0}, {7.6f, 300, 4000}};
+  const Pt pts[] = {{0.02f, 0, 400}, {1.0f, 300, 9000}, {3.0f, 1500, 9000}, {3.95f, 0, 0}, {5.2f, 300, 4000}, {6.2f, 0, 0}, {7.6f, 300, 4000}, {8.4f, 0, 0}, {9.6f, 150, 4000}};
   for (const Pt &p : pts) {
     s->set_time(p.t);
     s->update(0);

@@ -47,6 +47,9 @@
 #include "pi_web.h"
 #include "registry.h"
 #include "startlogo.h"
+#include "fwprogress.h"
+#include "fwstatus.h"
+#include "version.h"
 #include "bild.h"
 #ifdef PI_GL
 #include "gl_cube.h"
@@ -253,6 +256,7 @@ static void usage() {
       "  --web-port N   anderer Port fuer --web (z. B. 8080 ohne root)\n"
       "  --net-status DATEI  beim Start das WLAN-Symbol zeigen, solange DATEI (schreibt cube-net.sh) \"suche\" sagt; verbunden = gruen, hotspot = durchgestrichen;\n"
       "                 danach laeuft die letzte Animation. Fehlt die Datei, startet sofort die Animation.\n"
+      "  --fw-status F  Statusdatei des Firmware-Updates (Standard /run/cube/fw_status, leer = ohne): zeigt Prozent und Balken auf dem Wuerfel\n"
       "  --no-startlogo  keine Start-Animation (Logo-Wuerfel und Schriftzug vor dem WLAN-Symbol)\n"
       "  --fps N        Ziel-Bildrate der Berechnung. Standard: im Takt der Panels (jedes Bild genau eine Auffrischung, gleichmaessigster Lauf);\n"
       "                 im Trockenlauf 60. Ein fester Wert wie 60 kann bei ~100 Hz Auffrischung ruckeln, weil Bilder nur zwischen Auffrischungen wechseln.\n"
@@ -385,6 +389,7 @@ int main(int argc, char **argv) {
   bool no_startlogo = false, no_sim = false, bench = false, list = false, use_gl = false, dry = false, test_on = false, web_on = false, seconds_given = false;
   int web_port = 80;
   int audio_port = 0, audio_delay_ms = 0;  // --audio-udp, --audio-delay
+  std::string fw_file = "/run/cube/fw_status";  // --fw-status: Zustand des Firmware-Updates (leer = ohne)
   std::string net_file;  // --net-status
   bool imu_on = false, imu_cal_mode = false, imu_test_mode = false, imu_gl = false;
   bool imu_debug = false;
@@ -407,6 +412,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(a, "--web")) web_on = true;
     else if (!strcmp(a, "--web-port")) { web_on = true; web_port = atoi(need(a)); }
     else if (!strcmp(a, "--net-status")) net_file = need(a);
+    else if (!strcmp(a, "--fw-status")) fw_file = need(a);
     else if (!strcmp(a, "--no-startlogo")) no_startlogo = true;
     else if (!strcmp(a, "--audio-udp")) audio_port = atoi(need(a));
     else if (!strcmp(a, "--audio-delay")) audio_delay_ms = atoi(need(a));
@@ -566,6 +572,10 @@ int main(int argc, char **argv) {
     for (const auto &e : entries) labels.push_back(e.label);
     std::string err;
     if (!net_file.empty()) web.set_net_dir(net_file.find('/') == std::string::npos ? "." : net_file.substr(0, net_file.rfind('/')));  // WLAN-Seite (/wlan) liest dort die Dateien von cube-net.sh
+    if (!fw_file.empty()) {  // Firmware-Seite (/firmware): cube-update.sh liegt im Arbeitsordner (Dienst: WorkingDirectory)
+      char cwd[1024];
+      if (getcwd(cwd, sizeof cwd)) web.set_fw(fw_file, std::string(cwd) + "/cube-update.sh", "/var/tmp/cube-fw");
+    }
     if (!web.start(web_port, labels, err)) { fprintf(stderr, "Webserver: %s\n", err.c_str()); return 1; }
     const std::string ip = piweb::local_ip();
     printf("Handy-Bedienung: http://%s%s\n", ip.empty() ? "<Adresse des Pi>" : ip.c_str(), web_port == 80 ? "" : (":" + std::to_string(web_port)).c_str());
@@ -728,6 +738,11 @@ int main(int argc, char **argv) {
   } else {
     select(start_idx);
   }
+  // Firmware-Update: solange cube-update.sh laeuft (Statusdatei frisch), zeigt der Wuerfel Prozent und Balken
+  bool fw_mode = false;
+  cube::FwProgress *fwanim = nullptr;
+  size_t fw_resume = 0;
+  double fw_poll_t = 1e9, fw_end_t = 0;
   int bright = (int)std::lround(mo.brightness * 255.0 / 100.0);  // 0..255 wie auf dem ESP
   float fps_now = 0;
   int fps_frames = 0;
@@ -746,6 +761,42 @@ int main(int argc, char **argv) {
     // Auftraege der Webseite
     cube::WebCmd wc;
     const bool got_cmd = web.running() && web.poll(wc);
+    if (!fw_file.empty() && !logo_phase && !test_on) {
+      fw_poll_t += dt_ms * 0.001;
+      if (fw_poll_t >= 0.3) {
+        fw_poll_t = 0;
+        cube::fw::Status fst;
+        double fage = 0;
+        const bool have = cube::fw::read_status_file(fw_file, fst, fage);
+        if (have && cube::fw::active_now(fst, fage)) {
+          if (!fw_mode) {
+            fw_mode = true;
+            fw_end_t = 0;
+            fw_resume = intro ? intro_resume : cur;
+            intro = false;
+            netanim = nullptr;
+            auto fa = std::make_unique<cube::FwProgress>(pi_layout::blocks);
+            fwanim = fa.get();
+            a = std::move(fa);
+            cur_gl = false;
+            printf("Firmware-Update: Anzeige an.\n");
+            fflush(stdout);
+          }
+          fwanim->set_status(fst);
+        } else if (fw_mode) {
+          // Ende: Fehler 10 s, "OK" 4 s zeigen, sonst (abgebrochen/Datei weg) gleich zurueck
+          const bool fin = have && (fst.phase == cube::fw::Phase::Error || fst.phase == cube::fw::Phase::Done) && fage < 60;
+          if (fin) { fwanim->set_status(fst); fw_end_t += 0.3; }
+          if (!fin || fw_end_t >= (fst.phase == cube::fw::Phase::Error ? 10.0 : 4.0)) {
+            fw_mode = false;
+            fwanim = nullptr;
+            select(fw_resume);
+            printf("Firmware-Update: Anzeige aus.\n");
+            fflush(stdout);
+          }
+        }
+      }
+    }
     if (logo_phase) {
       if (got_cmd || startlogo->finished()) {  // Webbefehl oder Ende: weiter mit dem WLAN-Symbol, sonst direkt mit der Animation
         logo_phase = false;
@@ -753,6 +804,8 @@ int main(int argc, char **argv) {
         if (!got_cmd && !net_file.empty()) begin_net_intro();
         else select(intro_resume);
       }
+    } else if (fw_mode) {
+      // Update laeuft: keine Vorspaenne
     } else if (intro) {
       intro_t += dt_ms * 0.001;
       net_poll_t += dt_ms * 0.001;
@@ -802,7 +855,7 @@ int main(int argc, char **argv) {
         }
       }
     }
-    if (got_cmd) {
+    if (got_cmd && !fw_mode) {
       const size_t n = entries.size();
       if (wc.anim >= 0) select((size_t)wc.anim);
       if (wc.next) select(cur + (size_t)wc.next);
@@ -824,7 +877,7 @@ int main(int argc, char **argv) {
         fflush(stdout);
       }
     }
-    if (!intro && !logo_phase && entries.size() > 1 && autocycle.tick(dt_ms)) select(next_entry(cur));
+    if (!intro && !logo_phase && !fw_mode && entries.size() > 1 && autocycle.tick(dt_ms)) select(next_entry(cur));
     if (imu_reader && imu_debug) {  // Diagnose: alle 2 s Messstatistik (Ausreisser, Fehler, Zeitaussetzer, Lage fuer die Shader)
       imu_dbg_t += dt_ms * 0.001;
       if (imu_dbg_t >= 2.0) {

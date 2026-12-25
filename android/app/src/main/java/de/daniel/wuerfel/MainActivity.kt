@@ -628,7 +628,8 @@ class MainActivity : Activity() {
                 label("Zum Einrichten des Würfels. Ein Tipp startet das Muster.", 13f, dim),
                 testBox
             ))
-            addView(card(label("Über", 16f, textCol, true), label("CubePi75 · Version $version", 13f, dim)))
+            addView(buildFwCard())
+            addView(card(label("Über", 16f, textCol, true), label("CubePi75 · App-Version $version", 13f, dim)))
         }
         val back = TextView(this).apply {
             text = "‹"
@@ -876,6 +877,193 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------------------------------------------------------------- Firmware-Update (Zip der Pi-Software hochladen)
+
+    private lateinit var fwInfo: TextView
+    private lateinit var fwBtn: Button
+    private lateinit var fwBar: ProgressBar
+    private lateinit var fwMsg: TextView
+    private var cubeVer = ""
+    private var fwBusy = false
+    private var fwLostSince = 0L
+
+    private fun buildFwCard(): View {
+        fwInfo = label("Firmware auf dem Würfel: …", 13f, dim)
+        fwBtn = button("Firmware-Datei wählen und installieren …") { pickFirmware() }
+        fwBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progressTintList = ColorStateList.valueOf(warn)
+            visibility = View.GONE
+        }
+        fwMsg = label("", 14f, warn).apply { visibility = View.GONE }
+        val c = card(
+            label("Firmware des Würfels", 16f, textCol, true),
+            fwInfo,
+            label("Zip-Datei der Pi-Software (z. B. pitest.zip) wählen. Der Würfel baut sie selbst und zeigt den Fortschritt als Prozentzahl. Bei einem Fehler bleibt die alte Version.", 12f, dim),
+            fwBtn
+        )
+        c.addView(fwBar, LinearLayout.LayoutParams(MATCH, dp(8)).apply { topMargin = dp(10) })
+        c.addView(fwMsg, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+        return c
+    }
+
+    private fun pickFirmware() {
+        if (host == null) { Toast.makeText(this, "CubePi75 nicht verbunden", Toast.LENGTH_SHORT).show(); return }
+        if (fwBusy) return
+        val i = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+            addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent.createChooser(i, "Firmware (Zip) wählen"), 15)
+    }
+
+    private fun displayName(u: Uri): String {
+        try {
+            contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) return c.getString(0) ?: "Datei"
+            }
+        } catch (e: Exception) { }
+        return u.lastPathSegment ?: "Datei"
+    }
+
+    private fun confirmFirmware(u: Uri) {
+        val name = displayName(u)
+        AlertDialog.Builder(this)
+            .setTitle("Firmware installieren?")
+            .setMessage("„$name“ auf den Würfel laden und installieren. Der Würfel baut die Software und startet danach neu (ein paar Minuten, je nach Änderung). Bei einem Fehler bleibt die alte Version.")
+            .setPositiveButton("Installieren") { _, _ -> uploadFirmware(u) }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private fun fwShow(msg: String, color: Int, pct: Int) {
+        fwMsg.visibility = View.VISIBLE
+        fwMsg.setTextColor(color)
+        fwMsg.text = msg
+        fwBar.visibility = View.VISIBLE
+        fwBar.progressTintList = ColorStateList.valueOf(color)
+        fwBar.progress = pct
+    }
+
+    private fun uploadFirmware(u: Uri) {
+        val h = host ?: return
+        fwBusy = true
+        fwBtn.isEnabled = false
+        fwShow("Datei lesen …", warn, 0)
+        io.execute {
+            var data: ByteArray? = null
+            try {
+                contentResolver.openInputStream(u)?.use { data = it.readBytes() }
+            } catch (e: Exception) { }
+            val bytes = data
+            if (bytes == null || bytes.size < 1024 || bytes.size > 24 * 1024 * 1024) {
+                ui.post { fwFinish(false, "Datei nicht lesbar oder unpassende Größe (erlaubt: 1 KB bis 24 MB)") }
+                return@execute
+            }
+            var err: String? = null
+            try {
+                bindToWifi()
+                val c = URL("http://$h/api/fw/up").openConnection() as HttpURLConnection
+                try {
+                    c.requestMethod = "POST"
+                    c.connectTimeout = 4000
+                    c.readTimeout = 30000
+                    c.doOutput = true
+                    c.setRequestProperty("Content-Type", "application/octet-stream")
+                    c.setFixedLengthStreamingMode(bytes.size)
+                    var off = 0
+                    var lastPct = -1
+                    c.outputStream.use { os ->
+                        while (off < bytes.size) {
+                            val n = minOf(16384, bytes.size - off)
+                            os.write(bytes, off, n)
+                            off += n
+                            val p = 100 * off / bytes.size
+                            if (p != lastPct) { lastPct = p; ui.post { fwShow("Hochladen $p %", warn, p / 10) } }
+                        }
+                    }
+                    val code = c.responseCode
+                    val stream = if (code in 200..299) c.inputStream else c.errorStream
+                    val txt = if (stream != null) String(stream.use { it.readBytes() }, Charsets.UTF_8) else ""
+                    val js = try { JSONObject(txt) } catch (e: Exception) { null }
+                    if (code !in 200..299 || js == null || !js.optBoolean("ok", false)) {
+                        err = js?.optString("error")?.takeIf { it.isNotEmpty() } ?: (if (code == 404) "Die Pi-Software kennt noch kein Firmware-Update (einmal von Hand aktualisieren)" else "Fehler $code")
+                    }
+                } finally {
+                    c.disconnect()
+                }
+            } catch (e: Exception) {
+                err = "Upload fehlgeschlagen (Verbindung weg?)"
+            }
+            val errF = err
+            ui.post {
+                if (errF != null) fwFinish(false, errF)
+                else {
+                    fwLostSince = 0
+                    fwShow("Gestartet …", warn, 10)
+                    ui.postDelayed({ fwPoll(System.currentTimeMillis()) }, 1200)
+                }
+            }
+        }
+    }
+
+    private fun fwFinish(ok: Boolean, msg: String) {
+        fwBusy = false
+        fwBtn.isEnabled = true
+        fwShow(msg, if (ok) good else bad, if (ok) 100 else fwBar.progress)
+    }
+
+    /** Fortschritt abfragen (GET /api/fw), bis "done" oder "error"; beim Neustart ist der Würfel einige Sekunden nicht erreichbar. */
+    private fun fwPoll(t0: Long) {
+        if (!fwBusy) return
+        val h = host
+        io.execute {
+            var js: JSONObject? = null
+            if (h != null) {
+                val r = request(h, "GET", "/api/fw", null, 2500)
+                if (r != null && r.first == 200) js = try { JSONObject(String(r.second, Charsets.UTF_8)) } catch (e: Exception) { null }
+            }
+            val jf = js
+            ui.post {
+                if (!fwBusy) return@post
+                if (jf == null) {
+                    if (fwLostSince == 0L) fwLostSince = System.currentTimeMillis()
+                    if (System.currentTimeMillis() - fwLostSince > 180000) {
+                        fwFinish(false, "Der Würfel meldet sich nicht mehr. Bitte Strom aus und an, dann Version prüfen.")
+                        return@post
+                    }
+                    fwShow("Neustart: Würfel startet neu …", warn, 96)
+                    ui.postDelayed({ fwPoll(t0) }, 2000)
+                    return@post
+                }
+                fwLostSince = 0
+                val ph = jf.optString("phase")
+                val pct = jf.optInt("pct", 0)
+                val text = jf.optString("text")
+                val ver = jf.optString("ver")
+                val names = mapOf("upload" to "Hochladen", "check" to "Prüfen", "build" to "Bauen", "swap" to "Einsetzen", "restart" to "Neustart")
+                when (ph) {
+                    "done" -> {
+                        cubeVer = ver
+                        fwInfo.text = "Firmware auf dem Würfel: Version $ver"
+                        fwFinish(true, "Fertig: Version $ver läuft.")
+                        connectTo(h ?: "")
+                        return@post
+                    }
+                    "error" -> {
+                        fwFinish(false, "Fehler: $text")
+                        return@post
+                    }
+                    else -> fwShow("${names[ph] ?: ph}: $text ($pct %)", warn, pct)
+                }
+                ui.postDelayed({ fwPoll(t0) }, 1500)
+            }
+        }
+    }
+
+
     // ---------------------------------------------------------------- WLAN einrichten (Ersteinrichtung im Hotspot-Betrieb)
 
     private class WlanNet(val ssid: String, val sig: Int, val sec: String)
@@ -939,9 +1127,10 @@ class MainActivity : Activity() {
                 val r = request(h, "GET", "/api/wlan", null, 2500)
                 if (r != null && r.first == 200) js = try { JSONObject(String(r.second, Charsets.UTF_8)) } catch (e: Exception) { null }
             }
+            val jf = js
             ui.post {
                 if (wlanView.visibility == View.VISIBLE) {
-                    if (js != null) applyWlan(js) else wlanOffline()
+                    if (jf != null) applyWlan(jf) else wlanOffline()
                 }
             }
         }
@@ -1910,6 +2099,9 @@ class MainActivity : Activity() {
             val st = js.optString("status", "")
             if (st.isNotEmpty() && st != "null") sb.append("\n$st")
             statusText.text = sb.toString()
+            val ver = js.optString("ver", "")
+            cubeVer = ver
+            if (this::fwInfo.isInitialized) fwInfo.text = if (ver.isEmpty()) "Firmware-Version: unbekannt (ältere Pi-Software ohne Update-Funktion)" else "Firmware auf dem Würfel: Version $ver"
             nowName.text = if (curAnim >= 0) name else "–"
             nowSub.text = (cur?.cat ?: "") + (if (fps > 0) (if (cur != null) "  ·  " else "") + "${"%.0f".format(fps)} Bilder/s" else "")
             if (!seekTouching) seek.progress = js.optInt("bright", 255)
@@ -2034,6 +2226,11 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 15) {
+            val u = if (resultCode == RESULT_OK) data?.data else null
+            if (u != null) confirmFirmware(u)
+            return
+        }
         if (requestCode == 13) {
             if (resultCode == RESULT_OK && data != null) {
                 val list = ArrayList<Uri>()

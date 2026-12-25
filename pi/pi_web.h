@@ -43,6 +43,11 @@ class Server {
   void set_net_dir(const std::string &d) { net_dir_ = d; }
   // Zustand des Lagesensor-Schalters fuer die Webseite: -1 = ohne --imu gestartet (Karte wird nicht gezeigt), 0 = aus, 1 = an, 2 = Sensor beim Start nicht gefunden, 3 = an, aber der Sensor liefert gerade keine Werte
   void set_imu(int m) { imu_.store(m); }
+  // Firmware-Update: Statusdatei (von cube-update.sh und pi_web geschrieben), das Skript cube-update.sh und der Ordner fuer die hochgeladene Zip-Datei.
+  // Leer = ohne Update-Funktion. Das Skript wird als eigener systemd-Dienst gestartet (systemd-run), damit es den Neustart von pi_cube ueberlebt.
+  void set_fw(const std::string &status_file, const std::string &script, const std::string &work_dir) {
+    fw_status_ = status_file; fw_script_ = script; fw_work_ = work_dir;
+  }
   // Tonempfang: -1 nicht eingerichtet (Karte versteckt), 0 aus, 1 wartet auf Ton, 2 empfaengt
   void set_audio(int m) { audio_.store(m); }
 
@@ -52,6 +57,8 @@ class Server {
   std::string state_body();
   std::string wlan_json() const;
   std::string wlan_post(const std::string &body);
+  std::string fw_json() const;
+  std::string fw_upload(int cfd, std::string &have, size_t need);   // POST /api/fw/up: Zip-Datei empfangen und das Update starten
 
   int fd_ = -1;
   std::thread th_;
@@ -70,6 +77,7 @@ class Server {
   unsigned list_id_ = 0;  // Kennung der Animationsliste (Hash), die Webseite laedt die Liste neu, wenn sie sich aendert
   std::string ip_;
   std::string net_dir_;
+  std::string fw_status_, fw_script_, fw_work_;
   std::chrono::steady_clock::time_point ip_time_{};
 };
 
