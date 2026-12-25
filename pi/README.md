@@ -153,6 +153,7 @@ und auf der Webseite.
 sudo ./pi_cube --six --web --seconds 60 --led-slowdown-gpio=2     # --seconds = Auto-Wechsel; ohne --seconds ist er aus
 ./pi_cube --dry --web --web-port 8080 --six                       # Trockenlauf: ohne Panels, ohne GPIO, ohne root - zum Ausprobieren der Webseite
 ```
+- **Aufbau der Webseite** (seit 25.12., wie die App): oben "Laeuft gerade" mit Zurueck/Weiter, Helligkeit und Auto-Wechsel, darunter Musik-Eingang und "Eigene Bilder", dann die Animationen mit Suche, Kategorien (Natur, Weltraum, Physik, Muster, Spiele, Hologramme, Licht, Shader ...) und Favoriten (Stern an der Kachel, im Browser gespeichert). Das Zahnrad oeffnet die Einstellungen: Lagesensor, WLAN, Firmware/System, Test- und Kalibriermuster. Namen und Kategorien stehen in `web_page.h` (`CAT`, `SHD`) und entsprechen der App.
 - Die Webseite zeigt **keine Anmeldung**: jeder im WLAN kann den Wuerfel bedienen. Fuer zuhause gedacht, nicht ins Internet freigeben.
 - Helligkeit 0..255 wie am ESP, umgerechnet auf die Bibliothek (0..100 %). Der Startwert kommt von `--led-brightness`.
 - **Autostart** (nach erfolgreichem Panel-Test):
@@ -207,7 +208,7 @@ Die Pi-Software laesst sich ohne PC-Zugriff auf den Pi aktualisieren: Zip der So
 4. startet `./pi_cube --list` als Schnelltest, tauscht die Ordner (alt = `<Ordner>.old`) und startet `cube` neu,
 5. prueft 12 s lang, dass der Dienst laeuft (gleiche PID, Webseite antwortet). Sonst wird die alte Version zurueckgetauscht (Meldung "alte Version ... wieder aktiv").
 
-Waehrenddessen zeigt der Wuerfel die Prozentzahl gross auf allen Seiten, darunter einen Punktbalken und fuenf Schrittpunkte (Hochladen, Pruefen, Bauen, Einsetzen, Neustart); orange beim Bauen, gruen beim Neustart, rot mit "ERR" bei einem Fehler (10 s). Nach dem Neustart zeigt das Start-Logo am Ende die Version ("V1.9").
+Waehrenddessen zeigt der Wuerfel die Prozentzahl gross auf allen Seiten, darunter einen Punktbalken und fuenf Schrittpunkte (Hochladen, Pruefen, Bauen, Einsetzen, Neustart); orange beim Bauen, gruen beim Neustart, rot mit "ERR" bei einem Fehler (10 s). Nach dem Neustart zeigt das Start-Logo am Ende die Version ("V1.10").
 - **Herunterfahren/Neustart:** auf `/firmware` (Karte "System") und in der App (Einstellungen, "Pi herunterfahren"), jeweils mit Rueckfrage. `POST /api/power` mit Koerper `shutdown` oder `reboot`; der Pi fuehrt `systemctl poweroff`/`reboot` 2 s nach der Antwort aus. Waehrend eines Firmware-Updates wird abgelehnt. Nach dem Herunterfahren noch etwa 20 s warten, dann Strom trennen.
 - **Version:** nur in `anim/version.cpp` (`kVersion`, "HAUPT.NEBEN", hoechstens 4 Zeichen). Sie steht in `/api/state` (`ver`), auf `/firmware` und in der App.
 - **Zustand:** `/run/cube/fw_status` (eine Zeile `PHASE PROZENT Text`), Log `/var/tmp/cube-fw/update.log`. Ein Lauf, dessen Statusdatei 40 s nicht angefasst wurde, gilt als abgebrochen.

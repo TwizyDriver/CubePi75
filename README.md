@@ -24,6 +24,7 @@ Bedienung per Webseite (Screenshots vom Pi-Webserver) und per Android-App:
 <p>
 <img src="docs/web-oberflaeche-start.png" alt="Webseite: Start" width="230">
 <img src="docs/web-oberflaeche-galerie.png" alt="Webseite: Eigene Bilder" width="230">
+<img src="docs/web-oberflaeche-einstellungen.png" alt="Webseite: Einstellungen" width="230">
 </p>
 
 ![App-Vorschau](docs/app-vorschau.png)

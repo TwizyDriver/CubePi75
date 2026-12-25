@@ -1,4 +1,5 @@
-// Webseite fuer die Handy-Bedienung (eine Datei, ohne externe Ressourcen). Wird vom ESP unter "/" ausgeliefert.
+// Webseite fuer die Handy-Bedienung (eine Datei, ohne externe Ressourcen). Wird vom Pi unter "/" ausgeliefert.
+// Aufbau wie die App: "Laeuft gerade", Musik, Eigene Bilder, Animationen mit Suche/Kategorien/Favoriten; Einstellungen auf einer eigenen Ansicht.
 #pragma once
 
 static const char kWebPage[] = R"HTML(<!doctype html>
@@ -7,57 +8,92 @@ static const char kWebPage[] = R"HTML(<!doctype html>
 <title>CubePi75</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
-:root{color-scheme:dark;--bg:#0e1116;--card:#171c24;--line:#2a3340;--fg:#e8edf3;--mut:#8a96a6;--on:#1f6feb}
+:root{color-scheme:dark;--bg:#0e1016;--card:#1a1c28;--btn:#303346;--chip:#282b3c;--line:#2e3144;--fg:#e6e6f0;--mut:#8c8ca0;--on:#b050ff;--good:#46d278;--warn:#ffb020;--bad:#ff505a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0 auto;max-width:640px;padding:12px 12px 40px;background:var(--bg);color:var(--fg);font:16px/1.3 system-ui,sans-serif}
-.top{display:flex;align-items:center;justify-content:space-between;margin:2px 4px 6px}
+body{margin:0 auto;max-width:640px;padding:10px 14px 40px;background:var(--bg);color:var(--fg);font:16px/1.3 system-ui,sans-serif}
+a{color:#79b8ff;text-decoration:none}
+.top{display:flex;align-items:center;justify-content:space-between;margin:2px 0 8px;gap:8px}
 .logo{height:38px;width:auto;display:block}
-h1{font-size:15px;font-weight:600;color:var(--mut);margin:6px 2px}
-.card{background:var(--card);border-radius:12px;padding:12px;margin:8px 0}
-#now{font-size:22px;font-weight:650}
-#sub{color:var(--mut);font-size:14px;margin-top:2px;min-height:1.3em}
-.row{display:flex;gap:8px;margin:8px 0}
-button{flex:1;min-height:48px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 6px;font:inherit}
-button:active{filter:brightness(1.4)}
-button.on{background:var(--on);border-color:var(--on);font-weight:600}
-.lab{display:flex;justify-content:space-between;color:var(--mut);font-size:14px}
-input[type=range]{width:100%;height:44px;margin:4px 0 0}
-#grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
-#grid button{min-height:44px;font-size:15px}
-#auto button{font-size:14px;white-space:nowrap;padding:8px 2px}
-#err{background:#5a1f1f;color:#ffd7d7;border-radius:10px;padding:10px;margin:8px 0}
+.stat{display:flex;align-items:center;gap:7px;color:var(--mut);font-size:14px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--bad)}
+.dot.ok{background:var(--good)}
+#gear{flex:none;width:44px;min-height:44px;font-size:22px;padding:0;background:none;border:0;color:var(--mut)}
+h2{font-size:18px;font-weight:650;margin:16px 2px 8px}
+h3{font-size:16px;font-weight:650;margin:0 0 6px}
+.card{background:var(--card);border-radius:16px;padding:12px 14px;margin:0 0 10px}
+.now{background:#221e36;border:1px solid rgba(176,80,255,.43);border-radius:20px;padding:14px 16px 12px;margin:0 0 10px}
+.small{font-size:11px;letter-spacing:.12em;color:var(--mut)}
+#now{font-size:26px;font-weight:700;margin-top:2px}
+#sub{color:var(--mut);font-size:14px;min-height:1.3em}
+#info{color:var(--mut);font-size:12px;min-height:1.3em;margin-top:2px}
+.row{display:flex;gap:8px;margin:10px 0 0}
+button{flex:1;min-height:46px;background:var(--btn);color:var(--fg);border:0;border-radius:12px;padding:8px 10px;font:inherit}
+button:active{filter:brightness(1.35)}
+button.on{background:var(--on);color:#fff;font-weight:600}
+button:disabled{opacity:.5}
+.lab{display:flex;justify-content:space-between;align-items:center;color:var(--mut);font-size:13px}
+.lab b{color:var(--fg);font-weight:600;font-size:15px}
+input[type=range]{width:100%;height:40px;margin:2px 0 0;accent-color:var(--on)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 0}
+.chips button,.cats button{flex:none;min-height:36px;border-radius:18px;background:var(--chip);padding:6px 14px;font-size:14px}
+.chips button.on,.cats button.on{background:var(--on);color:#fff}
+#auto{gap:6px}#auto button{padding:6px 9px}
+.cats{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin:0 -14px 8px;padding-left:14px;padding-right:14px;scrollbar-width:none}
+.cats::-webkit-scrollbar{display:none}
+input[type=search],input[type=text]{width:100%;min-height:44px;background:var(--card);color:var(--fg);border:0;border-radius:14px;padding:8px 14px;font:inherit}
+input[type=search]{margin:0 0 10px}
+#hint{color:var(--mut);font-size:13px;margin:2px 2px 8px}
+#grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.tile{position:relative;background:#1e2030;border:2px solid transparent;border-radius:14px;padding:12px 38px 10px 14px;min-height:68px;cursor:pointer;user-select:none}
+.tile.on{background:#3a245a;border-color:var(--on)}
+.tile .t{font-size:15px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tile .c{font-size:12px;color:var(--mut);margin-top:2px}
+.tile.on .c{color:#d6aaff}
+.tile .st{position:absolute;right:2px;top:2px;width:38px;height:38px;display:flex;align-items:center;justify-content:center;font-size:19px;color:#5b5e78}
+.tile .st.f{color:var(--warn)}
+#err{background:#5a1f1f;color:#ffd7d7;border-radius:12px;padding:10px 14px;margin:0 0 10px}
 [hidden]{display:none!important}
-details.card>summary{font-size:17px;font-weight:600;cursor:pointer;min-height:28px}
-.seg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-.seg button{flex:1 1 40%;min-height:40px;font-size:14px}
+details.card>summary{font-size:16px;font-weight:650;cursor:pointer;min-height:28px;list-style:none}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::after{content:" ›";color:var(--mut)}
+details.card[open]>summary::after{content:" ⌄"}
+.sub{color:var(--mut);font-size:13px}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.seg button{flex:none;min-height:38px;border-radius:18px;background:var(--chip);padding:6px 14px;font-size:14px}
+.seg button.on{background:var(--on);color:#fff}
 .hint{color:var(--mut);font-size:13px;min-height:1.3em;margin:2px 0 6px}
 #imgs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
-.it{background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:4px;text-align:center;font-size:12px;color:var(--mut);overflow:hidden}
+.it{background:var(--bg);border:2px solid var(--line);border-radius:12px;padding:4px;text-align:center;font-size:12px;color:var(--mut);overflow:hidden;cursor:pointer}
 .it.on{border-color:var(--on);color:var(--fg)}
-.it img{width:100%;aspect-ratio:1;object-fit:contain;image-rendering:pixelated;background:#000;border-radius:6px;display:block}
+.it img{width:100%;aspect-ratio:1;object-fit:contain;image-rendering:pixelated;background:#000;border-radius:8px;display:block}
 .it span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
-input[type=text]{width:100%;min-height:44px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
-button.del{color:#ff9b9b}
+button.del{color:var(--bad)}
 #ist{min-height:1.3em;font-size:14px;margin:4px 0}
-#ist.bad{color:#ff9b9b}
+#ist.bad{color:var(--bad)}
+.link{display:block;padding:12px 0;border-top:1px solid var(--line);font-size:16px}
+.link:first-of-type{border-top:0}
+.link small{display:block;color:var(--mut);font-size:13px}
+.hdr{display:flex;align-items:center;gap:6px;margin:2px 0 12px;font-size:24px;font-weight:700}
+.hdr button{flex:none;width:44px;min-height:44px;background:none;font-size:34px;line-height:1;padding:0 0 4px;color:var(--fg)}
+.tst{display:block;width:100%;text-align:left;background:#242636;border-radius:10px;margin:0 0 6px;min-height:40px;font-size:14px}
 </style></head><body>
 <div id="err" hidden>Keine Verbindung zum CubePi75</div>
-<div class="top"><img class="logo" src="/logo.svg" alt="CubePi75"><span style="font-size:14px"><a href="/firmware" style="color:#79b8ff;text-decoration:none">Firmware</a> &nbsp;·&nbsp; <a href="/wlan" style="color:#79b8ff;text-decoration:none">WLAN ▶</a></span></div>
-<div class="card"><div id="now">…</div><div id="sub"></div></div>
-<div class="row"><button id="bp">◀ Zurück</button><button id="bs">Schritt</button><button id="bn">Weiter ▶</button></div>
-<div class="card">
-<div class="lab"><span>Helligkeit</span><span id="bv"></span></div>
+
+<div id="v1">
+<div class="top"><img class="logo" src="/logo.svg" alt="CubePi75"><span class="stat"><i class="dot" id="dot"></i><span id="conn">Suche …</span></span><button id="gear" title="Einstellungen">⚙</button></div>
+<div class="now">
+<div class="small">LÄUFT GERADE</div>
+<div id="now">…</div><div id="sub"></div><div id="info"></div>
+<div class="row"><button id="bp">◀ Zurück</button><button id="bn">Weiter ▶</button></div>
+<div class="lab" style="margin-top:12px"><span>Helligkeit</span><b id="bv"></b></div>
 <input id="br" type="range" min="0" max="100" step="1" value="50">
+<div class="lab"><span>Automatisch wechseln</span><span id="av"></span></div>
+<div class="chips" id="auto"></div>
 </div>
-<div class="card">
-<div class="lab"><span>Auto-Wechsel</span><span id="av"></span></div>
-<div class="row" id="auto"></div>
-</div>
-<div class="card" id="imucard" hidden><div class="lab"><span>Lagesensor (IMU)</span><span id="iv"></span></div>
-<div class="row"><button id="imub">…</button></div></div>
-<div class="card" id="aucard" hidden><div class="lab"><span>Musik-Eingang</span><span id="av2"></span></div>
+<div class="card" id="aucard" hidden><div class="lab"><b>Musik-Eingang</b><span id="av2"></span></div>
+<div class="sub" style="margin-top:2px">Der CubePi75 reagiert auf Ton (Handy-App oder Windows-PC).</div>
 <div class="row"><button id="aub">…</button></div></div>
-<details class="card" id="imgcard"><summary>Eigene Bilder und Logos</summary>
+<details class="card" id="imgcard" hidden><summary>Eigene Bilder und Logos</summary>
 <div class="hint" style="margin-top:8px">Bild oder GIF hochladen. Es erscheint als Animation „Eigene Bilder“ und wird beim Hochladen gleich gezeigt.</div>
 <div class="lab"><span>Darstellung für neue Bilder</span></div>
 <div class="seg" id="upmode"></div>
@@ -67,33 +103,91 @@ button.del{color:#ff9b9b}
 <div class="seg" id="upfx"></div>
 <div class="hint" id="upfxd"></div>
 <div class="row" id="upcolrow"><input type="color" id="upcol" value="#ff8c00" style="width:100%;height:44px;border:0;background:none"></div>
-<input type="text" id="upname" maxlength="31" placeholder="Name (leer = Dateiname)" autocomplete="off">
+<input type="text" id="upname" maxlength="31" placeholder="Name (leer = Dateiname)" autocomplete="off" style="background:var(--bg)">
 <div class="row"><button id="upbtn" class="on">Bild oder GIF auswählen …</button></div>
 <input type="file" id="upfile" accept="image/*" multiple hidden>
 <div id="ist"></div>
 <div id="imgs"></div>
 <div id="isel" hidden>
-<div class="lab"><span id="isn"></span><span id="isi"></span></div>
+<div class="lab"><b id="isn"></b><span id="isi"></span></div>
 <div class="seg" id="imode"></div>
 <div class="hint" id="imdesc"></div>
 <div class="seg" id="ifit"></div>
 <div class="seg" id="ifx"></div>
 <div class="hint" id="ifxd"></div>
 <div class="row" id="icolrow"><input type="color" id="icol" value="#ff8c00" style="width:100%;height:44px;border:0;background:none"></div>
-<input type="text" id="iname" maxlength="31" autocomplete="off">
+<input type="text" id="iname" maxlength="31" autocomplete="off" style="background:var(--bg)">
 <div class="row"><button id="irn">Umbenennen</button><button id="ish">Zeigen</button><button id="idel" class="del">Löschen</button></div>
 </div>
 </details>
-<h1>Animationen</h1>
+<h2>Animationen</h2>
+<input type="search" id="q" placeholder="Animation suchen …" autocomplete="off">
+<div class="cats" id="cats"></div>
+<div id="hint" hidden></div>
 <div id="grid"></div>
+</div>
+
+<div id="v2" hidden>
+<div class="hdr"><button id="back" title="Zurück">‹</button><span>Einstellungen</span></div>
+<div class="card" id="imucard" hidden><h3>Lagesensor</h3>
+<div class="lab"><span>Kippen und Schütteln erkennen</span><span id="iv"></span></div>
+<div class="row"><button id="imub">…</button></div></div>
+<div class="card"><h3>Verbindung</h3>
+<a class="link" href="/wlan">WLAN des CubePi75 einrichten<small>Heimnetz wählen oder eigenen Hotspot nutzen</small></a></div>
+<div class="card"><h3>Firmware und System</h3>
+<div class="sub" id="fwv">Version …</div>
+<a class="link" href="/firmware">Firmware aktualisieren, herunterfahren, neu starten<small>Zip-Datei der Pi-Software hochladen</small></a></div>
+<details class="card"><summary>Test- und Kalibriermuster</summary>
+<div class="sub" style="margin:8px 0">Zum Einrichten des CubePi75. Ein Tipp startet das Muster.</div>
+<div id="tests"></div>
+<div class="row"><button id="bs">Nächster Schritt des Musters</button></div></details>
+<div class="card"><h3>Über</h3><div class="sub">CubePi75 · Firmware <span id="ver2">…</span></div></div>
+</div>
+
 <script>
 "use strict";
 var $=function(i){return document.getElementById(i)};
-var au=-1,imu=-1,names=[],cur=-1,dragging=false,lastSend=0,lid=null,relisting=false;
+var au=-1,imu=-1,names=[],cur=-1,dragging=false,lastSend=0,lid=null,relisting=false,entries=[],selCat="",filter="",lastAnim=-2,okConn=false;
 var AUTO=[[0,"Aus"],[15,"15 s"],[30,"30 s"],[60,"1 min"],[300,"5 min"],[900,"15 min"]];
+var CATS=["Bilder","Natur","Weltraum","Physik","Muster","Spiele","Hologramme","Licht","Shader","Weitere"];
+var CAT={regen:["Regen","Natur"],feuer:["Feuer","Natur"],blitze:["Blitze","Natur"],wasser:["Wasser","Natur"],schnee:["Schnee","Natur"],aurora:["Polarlicht","Natur"],
+gluehwuermchen:["Glühwürmchen","Natur"],wellen:["Wellen","Natur"],rauch:["Rauch","Natur"],seifenblase:["Seifenblase","Natur"],korallen:["Korallen","Natur"],schwarm:["Schwarm","Natur"],
+auge:["Auge","Natur"],marmor:["Marmor","Natur"],galaxie:["Galaxie","Weltraum"],sterne:["Sternenhimmel","Weltraum"],schwarzesloch:["Schwarzes Loch","Weltraum"],
+supernova:["Supernova","Weltraum"],planet:["Planet","Weltraum"],sternschnuppen:["Sternschnuppen","Weltraum"],sternenstaub:["Sternenstaub","Weltraum"],
+sand:["Sand","Physik"],sandflach:["Sand flach","Physik"],sandhaufen:["Sandhaufen","Physik"],murmeln:["Murmeln","Physik"],flummis:["Flummis","Physik"],
+stroemung:["Strömung","Physik"],lorenz:["Lorenz","Physik"],attraktor:["Attraktor","Physik"],kuramoto:["Kuramoto","Physik"],
+zufallsfarben:["Zufallsfarben","Muster"],muster:["Muster","Muster"],physarum:["Physarum","Muster"],lenia:["Lenia","Muster"],spirograph:["Spirograph","Muster"],
+kaleidoskop:["Kaleidoskop","Muster"],moire:["Moiré","Muster"],chladni:["Chladni","Muster"],buntglas:["Buntglas","Muster"],voronoi:["Voronoi","Muster"],
+zyklisch:["Zyklisch","Muster"],gehirn:["Gehirn","Muster"],hodgepodge:["Hodgepodge","Muster"],reaktion:["Reaktion","Muster"],leben:["Spiel des Lebens","Muster"],
+ameise:["Ameise","Muster"],tesserakt:["Tesserakt","Muster"],schaltkreis:["Schaltkreis","Muster"],glasfaser:["Glasfaser","Muster"],
+pacman:["Pac-Man","Spiele"],pacmanunten:["Pac-Man unten","Spiele"],pacman6:["Pac-Man 6","Spiele"],schlange:["Schlange","Spiele"],tron:["Tron","Spiele"],zauberwuerfel:["Zauberwürfel","Spiele"],
+hologramm:["Hologramm","Hologramme"],holoformen:["Holo-Formen","Hologramme"],holoraster:["Holo-Raster","Hologramme"],
+startlogo:["Startlogo","Hologramme"],reaktorkern:["Reaktorkern","Hologramme"],bild:["Eigene Bilder","Bilder"],musik:["Musik","Licht"],musikkreis:["Musikkreis","Licht"],
+lichterkette:["Lichterkette","Licht"],zuckerstange:["Zuckerstange","Licht"],feuerwerk:["Feuerwerk","Licht"],plasmakugel:["Plasmakugel","Licht"],
+digitaluhr:["Digitaluhr","Weitere"],ringuhr:["Ringuhr","Weitere"],wetter:["Wetter","Weitere"],messwerte:["Messwerte","Weitere"],stadion:["Stadion","Weitere"],energie:["Energie","Weitere"]};
+var SHD={plasma:"Plasma",nebel:"Nebel",tiefe:"Tiefe (schwer)",feuer:"Feuer",tunnel:"Tunnel",wellen:"Wellen",lava:"Lavalampe",logo:"Logo-Show",matrix:"Matrix",seifenblase:"Seifenblase",
+marmor:"Marmor",kaleidoskop:"Kaleidoskop",moire:"Moiré",chladni:"Chladni",buntglas:"Buntglas",galaxie:"Galaxie",tesserakt:"Tesserakt",sterne:"Sternenhimmel",plasmasturm:"Plasma-Sturm",
+sternhaufen:"Sternhaufen",kern:"Glühender Kern"};
+function pretty(s){s=s.replace(/_/g," ");return s.charAt(0).toUpperCase()+s.slice(1)}
+// Roh-Name vom CubePi75 -> {i, raw, t (Titel), c (Kategorie), h (versteckt: Test)}
+function describe(i,raw){
+  if(raw.indexOf("test: ")===0)return{i:i,raw:raw,t:"Test · "+raw.slice(6),c:"Test",h:true};
+  if(raw==="kalibrierbild")return{i:i,raw:raw,t:"Kalibrierbild",c:"Test",h:true};
+  if(raw.indexOf("gl: ")===0){
+    var n=raw.slice(4);
+    if(/-original$/.test(n)){var b=n.replace(/-original$/,"");return{i:i,raw:raw,t:"Shader · "+(SHD[b]||pretty(n))+" (Vergleich)",c:"Test",h:true}}
+    if(n==="position")return{i:i,raw:raw,t:"Shader · Positionstest",c:"Test",h:true};
+    return{i:i,raw:raw,t:SHD[n]||pretty(n),c:"Shader",h:false};
+  }
+  var k=CAT[raw];
+  return k?{i:i,raw:raw,t:k[0],c:k[1],h:false}:{i:i,raw:raw,t:pretty(raw),c:"Weitere",h:false};
+}
+function favs(){try{return JSON.parse(localStorage.getItem("cubeFavs")||"[]")}catch(e){return[]}}
+function setFavs(a){try{localStorage.setItem("cubeFavs",JSON.stringify(a))}catch(e){}}
+function toggleFav(raw){var f=favs(),k=f.indexOf(raw);if(k>=0)f.splice(k,1);else f.push(raw);setFavs(f)}
 function pct(v){return Math.round(100*Math.sqrt(v/255))}
 function val(p){return p<=0?0:Math.max(1,Math.round(255*p*p/10000))}
-function err(on){$("err").hidden=!on}
+function err(on){okConn=!on;$("err").hidden=!on;$("dot").className="dot"+(on?"":" ok");$("conn").textContent=on?"Nicht verbunden":"Verbunden"}
 function get(url,opt){
   var c=new AbortController(),t=setTimeout(function(){c.abort()},4000);
   opt=opt||{};opt.signal=c.signal;
@@ -108,27 +202,29 @@ function relist(s){
   relisting=true;
   get("/api/list").then(function(l){
     names=l;lid=s.lid;
-    $("grid").innerHTML="";$("auto").innerHTML="";
     build();relisting=false;show(s);
   }).catch(function(){relisting=false});
 }
+function title(i){var e=entries[i];return e?e.t:("Nr. "+i)}
+var pend=null;
 function show(s){
+  if(pend){if(s.anim===pend.i||Date.now()-pend.t>2500)pend=null;else s.anim=pend.i}
   if(lid!==null&&s.lid!==undefined&&s.lid!==lid){relist(s);return}
   cur=s.anim;
-  $("now").textContent=names[s.anim]?lab(names[s.anim]):("Nr. "+s.anim);
-  var t=[];
-  if(s.status)t.push(s.status);
-  t.push(s.fps.toFixed(0)+" FPS");
-  t.push(s.ap?"eigenes WLAN":(s.ip||"")); 
-  $("sub").textContent=t.join(" · ");
+  $("now").textContent=title(s.anim);
+  var vis=entries.filter(function(e){return!e.h}),pos=0;
+  for(var k=0;k<vis.length;k++)if(vis[k].i===s.anim)pos=k+1;
+  $("sub").textContent=(entries[s.anim]&&entries[s.anim].h?"Testmuster":(pos?"Animation "+pos+" von "+vis.length:""))+(s.status?" · "+s.status:"");
+  var t=[s.fps.toFixed(0)+" FPS",s.ap?"eigenes WLAN":(s.ip||"")];
+  $("info").textContent=t.join(" · ");
+  $("fwv").textContent="Version "+(s.ver||"unbekannt");$("ver2").textContent=s.ver||"unbekannt";
   if(!dragging){$("br").value=pct(s.bright);$("bv").textContent=pct(s.bright)+" %"}
   var ic=$("imucard");
   if(s.imu===undefined||s.imu<0)ic.hidden=true;else{ic.hidden=false;imu=s.imu;var nos=s.imu===2,on=s.imu===1||s.imu===3;$("iv").textContent=nos?"nicht gefunden":(s.imu===3?"an, keine Werte":(on?"an":"aus"));$("imub").hidden=nos;$("imub").textContent=on?"IMU ausschalten":"IMU einschalten";$("imub").className=on?"on":""}
   var ac=$("aucard");
   if(s.au===undefined||s.au<0)ac.hidden=true;else{ac.hidden=false;au=s.au;$("av2").textContent=s.au===0?"aus":(s.au===2?"empfängt Ton":"wartet auf Ton");$("aub").textContent=s.au===0?"Musik-Eingang einschalten":"Musik-Eingang ausschalten";$("aub").className=s.au===0?"":"on"}
   if(s.img!==undefined&&s.img!==imgCur&&!busy)loadImgs();
-  var gb=$("grid").children;
-  for(var i=0;i<gb.length;i++)gb[i].className=i===s.anim?"on":"";
+  if(s.anim!==lastAnim){lastAnim=s.anim;renderGrid();renderTests()}
   var ab=$("auto").children;
   for(var j=0;j<ab.length;j++)ab[j].className=AUTO[j][0]===s.auto?"on":"";
   var al=AUTO.filter(function(a){return a[0]===s.auto});
@@ -139,7 +235,6 @@ var FITS=[[0,"Füllen (zuschneiden)"],[1,"Einpassen (ganzes Bild)"]];
 var FXS=[[0,"Original"],[1,"Invertiert"],[2,"Schwarzweiß"],[3,"Einfarbig"]];
 var FXI=["Farben wie im Bild.","Alle Farben umgekehrt (Negativ).","Bild in Graustufen.","Das Bild wird in der gewählten Farbe gezeigt, die Helligkeit bleibt."];
 var imgs=[],imgCur="",sel="",upMode=0,upFit=0,upFx=0,upCol="#ff8c00",busy=false;
-function lab(n){return n==="bild"?"Eigene Bilder":n}
 function ist(t,bad){var e=$("ist");e.textContent=t;e.className=bad?"bad":""}
 function segs(id,list,cur,fn){
   var e=$(id);e.innerHTML="";
@@ -256,27 +351,69 @@ function poll(){
   if(Date.now()-lastSend<1500||dragging)return;
   get("/api/state",{cache:"no-store"}).then(function(s){err(false);show(s)}).catch(function(){err(true)});
 }
-function build(){
-  var g=$("grid");
-  names.forEach(function(n,i){
-    var b=document.createElement("button");
-    b.textContent=lab(n);
-    b.onclick=function(){send("anim="+i)};
-    g.appendChild(b);
+// ---- Animationen: Kategorien, Suche, Favoriten
+function renderCats(){
+  var c=$("cats");c.innerHTML="";
+  function add(text,key){var b=document.createElement("button");b.textContent=text;b.className=selCat===key?"on":"";b.onclick=function(){selCat=key;$("q").value="";filter="";renderCats();renderGrid()};c.appendChild(b)}
+  add("★ Favoriten","fav");add("Alle","all");
+  var have={};entries.forEach(function(e){if(!e.h)have[e.c]=1});
+  CATS.forEach(function(k){if(have[k])add(k,k)});
+}
+function renderGrid(){
+  var g=$("grid");g.innerHTML="";
+  var fv=favs(),q=filter,vis=entries.filter(function(e){return!e.h});
+  var list=vis.filter(function(e){
+    if(q)return e.t.toLowerCase().indexOf(q)>=0||e.c.toLowerCase().indexOf(q)>=0;
+    if(selCat==="fav")return fv.indexOf(e.raw)>=0;
+    if(selCat==="all"||!selCat)return true;
+    return e.c===selCat;
+  }).sort(function(a,b){return a.t.toLowerCase().localeCompare(b.t.toLowerCase(),"de")});
+  var h=$("hint"),m="";
+  if(!entries.length)m="Noch keine Verbindung. Die Animationen erscheinen, sobald der CubePi75 antwortet.";
+  else if(!list.length&&q)m="Nichts gefunden.";
+  else if(!list.length&&selCat==="fav")m="Noch keine Favoriten. Den Stern an einer Animation antippen, dann erscheint sie hier.";
+  else if(selCat==="all"&&!fv.length&&!q)m="Tipp: Mit dem Stern merkst du dir Lieblings-Animationen (nur in diesem Browser).";
+  h.textContent=m;h.hidden=!m;
+  list.forEach(function(e){
+    var d=document.createElement("div");d.className="tile"+(e.i===cur?" on":"");
+    var t=document.createElement("div");t.className="t";t.textContent=e.t;
+    var c=document.createElement("div");c.className="c";c.textContent=e.c+(e.i===cur?" · läuft":"");
+    var s=document.createElement("div");var f=fv.indexOf(e.raw)>=0;s.className="st"+(f?" f":"");s.textContent=f?"★":"☆";s.title="Favorit";
+    s.onclick=function(ev){ev.stopPropagation();toggleFav(e.raw);if(selCat==="fav"&&!q)renderGrid();else{var n=favs().indexOf(e.raw)>=0;s.className="st"+(n?" f":"");s.textContent=n?"★":"☆"}};
+    d.appendChild(t);d.appendChild(c);d.appendChild(s);
+    d.onclick=function(){pend={i:e.i,t:Date.now()};send("anim="+e.i)};
+    g.appendChild(d);
   });
-  var a=$("auto");
+}
+function renderTests(){
+  var b=$("tests");b.innerHTML="";
+  entries.forEach(function(e){
+    if(!e.h)return;
+    var x=document.createElement("button");x.className="tst"+(e.i===cur?" on":"");x.textContent=e.t;x.onclick=function(){pend={i:e.i,t:Date.now()};send("anim="+e.i)};b.appendChild(x);
+  });
+}
+function build(){
+  entries=names.map(function(n,i){return describe(i,n)});
+  if(!selCat){var fv=favs();selCat=entries.some(function(e){return!e.h&&fv.indexOf(e.raw)>=0})?"fav":"all"}
+  var a=$("auto");a.innerHTML="";
   AUTO.forEach(function(x){
     var b=document.createElement("button");
     b.textContent=x[1];
     b.onclick=function(){send("auto="+x[0])};
     a.appendChild(b);
   });
+  renderCats();lastAnim=-2;renderGrid();renderTests();
+  $("imgcard").hidden=!entries.some(function(e){return e.raw==="bild"});
 }
+$("q").oninput=function(){filter=this.value.trim().toLowerCase();renderGrid()};
 $("bn").onclick=function(){send("next=1")};
 $("bp").onclick=function(){send("prev=1")};
 $("bs").onclick=function(){send("step=1")};
 $("aub").onclick=function(){send("audio="+(au===0?1:0))};
 $("imub").onclick=function(){send("imu="+((imu===1||imu===3)?0:1))};
+function view(v2){$("v1").hidden=v2;$("v2").hidden=!v2;window.scrollTo(0,0);try{history.replaceState(null,"",v2?"#einstellungen":location.pathname)}catch(e){}}
+$("gear").onclick=function(){view(true)};
+$("back").onclick=function(){view(false)};
 var br=$("br"),sendT=0;
 br.oninput=function(){
   dragging=true;
@@ -292,6 +429,7 @@ function start(){
   }).then(function(s){lid=s.lid===undefined?null:s.lid;err(false);show(s);setInterval(poll,2000)})
   .catch(function(){err(true);setTimeout(start,3000)});
 }
+if(location.hash==="#einstellungen")view(true);
 start();
 loadImgs();
 </script></body></html>
