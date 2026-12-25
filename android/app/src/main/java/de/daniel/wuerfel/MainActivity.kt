@@ -238,7 +238,7 @@ class MainActivity : Activity() {
     private var selCat = ""                   // "" = noch nicht gewählt, "fav", "all" oder der Name einer Kategorie
     private var lastRendered = -2
 
-    private val catOrder = listOf("Bilder", "Natur", "Weltraum", "Physik", "Muster", "Spiele", "Hologramme", "Licht", "Shader", "Weitere")
+    private val catOrder = listOf("Bilder", "Natur", "Weltraum", "Physik", "Muster", "Spiele", "Hologramme", "Musik", "Licht", "Shader", "Weitere")
 
     // Roh-Name vom Würfel -> (schöner Name, Kategorie). Unbekannte Namen landen unter "Weitere".
     private val catalog: Map<String, Pair<String, String>> = listOf(
@@ -264,7 +264,11 @@ class MainActivity : Activity() {
         Triple("schlange", "Schlange", "Spiele"), Triple("tron", "Tron", "Spiele"), Triple("zauberwuerfel", "Zauberwürfel", "Spiele"),
         Triple("hologramm", "Hologramm", "Hologramme"), Triple("holoformen", "Holo-Formen", "Hologramme"),
         Triple("holoraster", "Holo-Raster", "Hologramme"), Triple("startlogo", "Startlogo", "Hologramme"), Triple("reaktorkern", "Reaktorkern", "Hologramme"),
-        Triple("bild", "Eigene Bilder", "Bilder"), Triple("musik", "Musik", "Licht"), Triple("musikkreis", "Musikkreis", "Licht"), Triple("lichterkette", "Lichterkette", "Licht"), Triple("zuckerstange", "Zuckerstange", "Licht"),
+        Triple("bild", "Eigene Bilder", "Bilder"), Triple("musik", "Musik", "Musik"), Triple("musikkreis", "Musikkreis", "Musik"), Triple("musikschock", "Schockwelle", "Musik"),
+        Triple("musikfall", "Wasserfall", "Musik"), Triple("musikfluessig", "Flüssigkeit", "Musik"), Triple("musikwarp", "Sternenflug", "Musik"),
+        Triple("musikmandala", "Mandala", "Musik"), Triple("musikfeuerwerk", "Musik-Feuerwerk", "Musik"), Triple("musikbass", "Bassdrum", "Musik"),
+        Triple("musikplasma", "Audio-Plasma", "Musik"), Triple("musikleben", "Musik-Leben", "Musik"), Triple("musikwelle", "Oszilloskop", "Musik"),
+        Triple("lichterkette", "Lichterkette", "Licht"), Triple("zuckerstange", "Zuckerstange", "Licht"),
         Triple("feuerwerk", "Feuerwerk", "Licht"), Triple("plasmakugel", "Plasmakugel", "Licht")
     ).associate { it.first to (it.second to it.third) }
 

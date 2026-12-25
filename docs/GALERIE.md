@@ -1,8 +1,8 @@
 # Galerie aller Animationen
 
-Alle CPU-Animationen des CubePi75 als GIF (72 Stück). Jedes Bild zeigt zwei Ansichten des **virtuellen Würfels** (Computer-Simulation, kein Foto): links und rechts jeweils die Seiten, die man von dieser Richtung sieht. Die Würfelfläche besteht aus 24 576 einzelnen LEDs, das sieht man als feines Punktraster.
+Alle CPU-Animationen des CubePi75 als GIF (82 Stück). Jedes Bild zeigt zwei Ansichten des **virtuellen Würfels** (Computer-Simulation, kein Foto): links und rechts jeweils die Seiten, die man von dieser Richtung sieht. Die Würfelfläche besteht aus 24 576 einzelnen LEDs, das sieht man als feines Punktraster.
 
-- Ton (Musik, Musikkreis), Energie, Uhr, Wetter, Messwerte und Sport kommen aus den Simulatoren des Projekts, auf dem echten Würfel aus Mikrofon-Stream bzw. Home Assistant.
+- Ton (alle Animationen der Gruppe „Musik“), Energie, Uhr, Wetter, Messwerte und Sport kommen aus den Simulatoren des Projekts, auf dem echten Würfel aus Mikrofon-Stream bzw. Home Assistant.
 - Die Animationen laufen hier in Echtzeit (80 ms je GIF-Bild); langsame Prozesse wie Physarum oder Lenia wurden vorher einige Sekunden einlaufen gelassen.
 - Nicht dabei: die OpenGL-Shader (Plasma, Nebel, Tunnel, Kern, Matrix u. a.), weil sie eine GPU brauchen, sowie die Funktion „Eigene Bilder“ und die Testmuster.
 - Neu erzeugen: siehe `pi/tools/make_gifs.py` (Kopfzeile erklärt den Aufruf).
@@ -69,7 +69,12 @@ Alle CPU-Animationen des CubePi75 als GIF (72 Stück). Jedes Bild zeigt zwei Ans
 
 | | | |
 |:--:|:--:|:--:|
-| <img src="gifs/anim-musik.gif" width="280" alt="Musik"><br>**Musik** | <img src="gifs/anim-musikkreis.gif" width="280" alt="Musikkreis"><br>**Musikkreis** |  |
+| <img src="gifs/anim-musik.gif" width="280" alt="Musik"><br>**Musik** | <img src="gifs/anim-musikkreis.gif" width="280" alt="Musikkreis"><br>**Musikkreis** | <img src="gifs/anim-musikschock.gif" width="280" alt="Schockwelle"><br>**Schockwelle** |
+| <img src="gifs/anim-musikfall.gif" width="280" alt="Wasserfall"><br>**Wasserfall** | <img src="gifs/anim-musikfluessig.gif" width="280" alt="Flüssigkeit"><br>**Flüssigkeit** | <img src="gifs/anim-musikwarp.gif" width="280" alt="Sternenflug"><br>**Sternenflug** |
+| <img src="gifs/anim-musikmandala.gif" width="280" alt="Mandala"><br>**Mandala** | <img src="gifs/anim-musikfeuerwerk.gif" width="280" alt="Musik-Feuerwerk"><br>**Musik-Feuerwerk** | <img src="gifs/anim-musikbass.gif" width="280" alt="Bassdrum"><br>**Bassdrum** |
+| <img src="gifs/anim-musikplasma.gif" width="280" alt="Audio-Plasma"><br>**Audio-Plasma** | <img src="gifs/anim-musikleben.gif" width="280" alt="Musik-Leben"><br>**Musik-Leben** | <img src="gifs/anim-musikwelle.gif" width="280" alt="Oszilloskop"><br>**Oszilloskop** |
+
+Flüssigkeit und Musik-Feuerwerk bekommen hier einen simulierten Lagesensor (der Würfel kippt und wird geschüttelt), auf dem echten Würfel kommt er vom MPU6050.
 
 ## Licht
 

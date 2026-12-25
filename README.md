@@ -2,11 +2,11 @@
 
 Ein LED-Würfel aus sechs HUB75-Panels (64×64 Pixel, P4), der auf einer Ecke steht, mit einem Raspberry Pi 3B+ als Steuerung. Dazu gehört eine Android-App als Fernbedienung.
 
-Der Würfel zeigt über 100 Animationen (Natur, Weltraum, Physik, Muster, Spiele, Hologramme, Shader), reagiert auf Kippen und Schütteln (Lagesensor MPU6050), tanzt zur Musik vom Handy oder Windows-PC und zeigt eigene Bilder und GIFs in vier Darstellungen (Rundum, Um die Ecke, Jede Seite, Aufrecht) mit Farbeffekten.
+Der Würfel zeigt über 100 Animationen (Natur, Weltraum, Physik, Muster, Spiele, Hologramme, Shader), reagiert auf Kippen und Schütteln (Lagesensor MPU6050), tanzt mit zwölf Musik-Animationen zur Musik vom Handy oder Windows-PC und zeigt eigene Bilder und GIFs in vier Darstellungen (Rundum, Um die Ecke, Jede Seite, Aufrecht) mit Farbeffekten.
 
 ## In English
 
-**CubePi75** is a DIY LED cube: six 64×64 HUB75 RGB panels (P4, 24,576 LEDs) standing on a corner, driven by a **Raspberry Pi 3B+** with Henner Zeller's [rpi-rgb-led-matrix](https://github.com/hzeller/rpi-rgb-led-matrix) library. It runs 100+ animations (nature, space, physics, cellular automata, games, holograms, OpenGL ES shaders), reacts to tilt and shaking (MPU6050), dances to music streamed from a phone or PC, shows your own images and GIFs, and is controlled from an **Android app** or a **web page** served by the Pi. Wi-Fi setup, firmware updates (with checksum validation) and shutdown/reboot work from the app or browser, no SSH needed.
+**CubePi75** is a DIY LED cube: six 64×64 HUB75 RGB panels (P4, 24,576 LEDs) standing on a corner, driven by a **Raspberry Pi 3B+** with Henner Zeller's [rpi-rgb-led-matrix](https://github.com/hzeller/rpi-rgb-led-matrix) library. It runs 100+ animations (nature, space, physics, cellular automata, games, holograms, OpenGL ES shaders), reacts to tilt and shaking (MPU6050), dances to music streamed from a phone or PC (twelve music animations: spectrum, ring, shockwave, waterfall, liquid, warp, mandala, fireworks, bass drum, plasma, life, oscilloscope), shows your own images and GIFs, and is controlled from an **Android app** or a **web page** served by the Pi. Wi-Fi setup, firmware updates (with checksum validation) and shutdown/reboot work from the app or browser, no SSH needed.
 
 - Gallery of all CPU animations as GIFs: [docs/GALERIE.md](docs/GALERIE.md)
 - Pi software (C++17, GPL-2.0): [`pi/`](pi/), Android app (Kotlin): [`android/`](android/)
@@ -21,7 +21,7 @@ Der Würfel zeigt über 100 Animationen (Natur, Weltraum, Physik, Muster, Spiele
 | ![Hologramm](docs/anim-hologramm.gif) | ![Feuer](docs/anim-feuer.gif) | ![Kaleidoskop](docs/anim-kaleidoskop.gif) |
 | Hologramm (Erdkugel) | Feuer | Kaleidoskop |
 
-**[→ Galerie aller 72 CPU-Animationen als GIF](docs/GALERIE.md)** (Computer-Rendering, Ton/Energie/Wetter aus Simulatoren)
+**[→ Galerie aller 82 CPU-Animationen als GIF](docs/GALERIE.md)** (Computer-Rendering, Ton/Energie/Wetter aus Simulatoren)
 
 Virtuelles Modell mit Sockel (Maße des Sockels aus der Konstruktionsdatei):
 

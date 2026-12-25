@@ -13,6 +13,7 @@
 #include "startlogo.h"
 #include "bild.h"
 #include "viz.h"
+#include "musicfx.h"
 #include "effects.h"
 #include "life.h"
 #include "patterns.h"
@@ -100,6 +101,16 @@ std::unique_ptr<Animation> make_by_name(const char *n, const CubeLayout &l) {
   if (is("reaktorkern")) return std::make_unique<ReactorCore>(l, 7);
   if (is("musik")) return std::make_unique<MusicViz>(l);
   if (is("musikkreis")) return std::make_unique<MusicRing>(l);
+  if (is("musikschock")) return std::make_unique<MusicShock>(l);
+  if (is("musikfall")) return std::make_unique<MusicFall>(l);
+  if (is("musikfluessig")) return std::make_unique<MusicLiquid>(l);
+  if (is("musikwarp")) return std::make_unique<MusicWarp>(l);
+  if (is("musikmandala")) return std::make_unique<MusicMandala>(l);
+  if (is("musikfeuerwerk")) return std::make_unique<MusicBurst>(l);
+  if (is("musikbass")) return std::make_unique<MusicBass>(l);
+  if (is("musikplasma")) return std::make_unique<MusicPlasma>(l);
+  if (is("musikleben")) return std::make_unique<MusicLife>(l);
+  if (is("musikwelle")) return std::make_unique<MusicScope>(l);
   if (is("sternenstaub")) return std::make_unique<StarDust>(l, 7);
   if (is("startlogo")) return std::make_unique<StartLogo>(l);
   if (is("bild")) return std::make_unique<bild::BildAnim>(l);

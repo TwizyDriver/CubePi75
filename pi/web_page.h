@@ -149,7 +149,7 @@ button.del{color:var(--bad)}
 var $=function(i){return document.getElementById(i)};
 var au=-1,imu=-1,names=[],cur=-1,dragging=false,lastSend=0,lid=null,relisting=false,entries=[],selCat="",filter="",lastAnim=-2,okConn=false;
 var AUTO=[[0,"Aus"],[15,"15 s"],[30,"30 s"],[60,"1 min"],[300,"5 min"],[900,"15 min"]];
-var CATS=["Bilder","Natur","Weltraum","Physik","Muster","Spiele","Hologramme","Licht","Shader","Weitere"];
+var CATS=["Bilder","Natur","Weltraum","Physik","Muster","Spiele","Hologramme","Musik","Licht","Shader","Weitere"];
 var CAT={regen:["Regen","Natur"],feuer:["Feuer","Natur"],blitze:["Blitze","Natur"],wasser:["Wasser","Natur"],schnee:["Schnee","Natur"],aurora:["Polarlicht","Natur"],
 gluehwuermchen:["Glühwürmchen","Natur"],wellen:["Wellen","Natur"],rauch:["Rauch","Natur"],seifenblase:["Seifenblase","Natur"],korallen:["Korallen","Natur"],schwarm:["Schwarm","Natur"],
 auge:["Auge","Natur"],marmor:["Marmor","Natur"],galaxie:["Galaxie","Weltraum"],sterne:["Sternenhimmel","Weltraum"],schwarzesloch:["Schwarzes Loch","Weltraum"],
@@ -162,7 +162,9 @@ zyklisch:["Zyklisch","Muster"],gehirn:["Gehirn","Muster"],hodgepodge:["Hodgepodg
 ameise:["Ameise","Muster"],tesserakt:["Tesserakt","Muster"],schaltkreis:["Schaltkreis","Muster"],glasfaser:["Glasfaser","Muster"],
 pacman:["Pac-Man","Spiele"],pacmanunten:["Pac-Man unten","Spiele"],pacman6:["Pac-Man 6","Spiele"],schlange:["Schlange","Spiele"],tron:["Tron","Spiele"],zauberwuerfel:["Zauberwürfel","Spiele"],
 hologramm:["Hologramm","Hologramme"],holoformen:["Holo-Formen","Hologramme"],holoraster:["Holo-Raster","Hologramme"],
-startlogo:["Startlogo","Hologramme"],reaktorkern:["Reaktorkern","Hologramme"],bild:["Eigene Bilder","Bilder"],musik:["Musik","Licht"],musikkreis:["Musikkreis","Licht"],
+startlogo:["Startlogo","Hologramme"],reaktorkern:["Reaktorkern","Hologramme"],bild:["Eigene Bilder","Bilder"],musik:["Musik","Musik"],musikkreis:["Musikkreis","Musik"],musikschock:["Schockwelle","Musik"],musikfall:["Wasserfall","Musik"],musikfluessig:["Flüssigkeit","Musik"],
+musikwarp:["Sternenflug","Musik"],musikmandala:["Mandala","Musik"],musikfeuerwerk:["Musik-Feuerwerk","Musik"],musikbass:["Bassdrum","Musik"],musikplasma:["Audio-Plasma","Musik"],
+musikleben:["Musik-Leben","Musik"],musikwelle:["Oszilloskop","Musik"],
 lichterkette:["Lichterkette","Licht"],zuckerstange:["Zuckerstange","Licht"],feuerwerk:["Feuerwerk","Licht"],plasmakugel:["Plasmakugel","Licht"],
 digitaluhr:["Digitaluhr","Weitere"],ringuhr:["Ringuhr","Weitere"],wetter:["Wetter","Weitere"],messwerte:["Messwerte","Weitere"],stadion:["Stadion","Weitere"],energie:["Energie","Weitere"]};
 var SHD={plasma:"Plasma",nebel:"Nebel",tiefe:"Tiefe (schwer)",feuer:"Feuer",tunnel:"Tunnel",wellen:"Wellen",lava:"Lavalampe",logo:"Logo-Show",matrix:"Matrix",seifenblase:"Seifenblase",

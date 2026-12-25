@@ -40,6 +40,8 @@ int main(int argc, char **argv) {
   WeatherSim wsim(1.2f);
   GaugeSim gsim;
   SportSim ssim(5, 3.0f);
+  MotionSim msim(4);
+  const bool use_motion = name == "musikfluessig" || name == "musikfeuerwerk";   // Lagesensor simulieren: Fluessigkeit schwappt, Funken fallen
   Inputs in;
   auto step = [&](int dt_ms) {
     const float dt = dt_ms * 0.001f;
@@ -51,6 +53,7 @@ int main(int argc, char **argv) {
     wsim.step(dt); wsim.fill(in);
     gsim.step(dt); gsim.fill(in);
     ssim.step(dt); ssim.fill(in);
+    if (use_motion) { msim.step(dt); for (int i = 0; i < 3; i++) in.down[i] = msim.down()[i]; in.shake = msim.shake(); }
     an->set_inputs(in);
     an->update(dt_ms);
   };
