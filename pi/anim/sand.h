@@ -12,7 +12,7 @@ namespace cube {
 
 class Sand : public Animation {
  public:
-  // with_emblem = false: ohne die graue Marke in der Mitte der Flaechen; der Sand fuellt dann die Ecke bis zu einer waagerechten Hoehe wie Wasser.
+  // with_emblem = false: ohne das CubePi75-Logo (Hindernis, anim/emblem.h) in der Mitte der Flaechen; der Sand fuellt dann die Ecke bis zu einer waagerechten Hoehe wie Wasser.
   explicit Sand(const CubeLayout &layout, uint32_t seed = 1, int grains_per_color = 600, bool with_emblem = true);
   ~Sand();
   Sand(const Sand &) = delete;
@@ -37,7 +37,7 @@ class Sand : public Animation {
   void set_recycle(float per_second) { recycle_hz_ = per_second; }
 
   static constexpr int CELLS = 6 * FACE * FACE;
-  static constexpr uint8_t kWall = 255;  // Zelle gehoert zum Emblem (Hindernis)
+  static constexpr uint8_t kWall = 255;  // Zelle gehoert zum Emblem (Logo, Hindernis)
   static constexpr int kColors = 6;      // Farben der Koerner: rot, gelb, gruen, cyan, blau, magenta
   uint8_t cell_[CELLS];  // 0 = leer, 1..kColors = Korn (Farbe), kWall = Emblem
   uint8_t prev_[CELLS];  // Zustand vor dem letzten Schritt (fuer den schwachen Schweif)

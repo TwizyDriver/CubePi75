@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 
+#include <algorithm>
 #include "emblem.h"
 
 #if defined(ESP_PLATFORM)
@@ -502,7 +503,6 @@ void Sand::update(uint32_t dt_ms) {
 void Sand::render(Frame &f) {
   // Sechs reine Farben wie im Vorbild; die Positionen vor dem letzten Schritt bleiben als schwacher Schweif (1/4 Helligkeit) sichtbar
   static const Rgb pal[kColors] = {{255, 0, 0}, {255, 255, 0}, {0, 255, 0}, {0, 255, 255}, {0, 0, 255}, {255, 0, 255}};
-  const Rgb kEmblemColor = {70, 70, 70};  // Emblem grau, damit man sieht, wo der Sand ausweicht
   f.clear();
   for (int idx = 0; idx < CELLS; idx++) {
     uint8_t c = prev_[idx];
@@ -517,7 +517,14 @@ void Sand::render(Frame &f) {
     if (!c) continue;
     int face = idx >> 12, v = (idx >> 6) & 63, u = idx & 63;
     int panel = face < 3 ? lay_.upper[face] : lay_.lower[face - 3];
-    f.set_canon(panel, lay_.up_corner[panel], u, v, c == kWall ? kEmblemColor : pal[(c - 1) % kColors]);
+    if (c == kWall) {  // Hindernis = CubePi75-Logo (Farbe je Pixel aus emblem.h)
+      float fx, fy;
+      emblem_coords(u, v, &fx, &fy);
+      const int ex = std::min(std::max((int)std::floor(fx), 0), kEmblemN - 1), ey = std::min(std::max((int)std::floor(fy), 0), kEmblemN - 1);
+      f.set_canon(panel, lay_.up_corner[panel], u, v, Rgb{kEmblemRgb[ey][ex][0], kEmblemRgb[ey][ex][1], kEmblemRgb[ey][ex][2]});
+    } else {
+      f.set_canon(panel, lay_.up_corner[panel], u, v, pal[(c - 1) % kColors]);
+    }
   }
 }
 
