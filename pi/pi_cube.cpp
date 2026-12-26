@@ -19,6 +19,7 @@
 // Alle Optionen --led-* der Bibliothek gehen durch (z. B. --led-slowdown-gpio=2 --led-brightness=40 --led-show-refresh).
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <cmath>
 #include <csignal>
 #include <cstdio>
@@ -71,7 +72,15 @@ struct Fav { const char *name; bool gl; };
 static const Fav kFav[] = {{"physarum", false}, {"schaltkreis", false}, {"spirograph", false}, {"attraktor", false}, {"stroemung", false}, {"galaxie", false},
                            {"sterne", false}, {"regen", false}, {"schwarzesloch", false}, {"aurora", false},
                            {"plasma", true}, {"feuer", true}, {"matrix", true}, {"galaxie", true}, {"sterne", true}, {"kern", true}};
-static const char *const kNeedInput[] = {"digitaluhr", "ringuhr", "wetter", "messwerte", "stadion", "zufall"};
+static const char *const kNeedInput[] = {"wetter", "messwerte", "stadion", "zufall"};
+// Uhren: brauchen nur die Systemzeit des Pi (Ortszeit nach timedatectl), stehen deshalb in der Auswahl der Webseite und der App
+static const char *const kClocks[] = {"digitaluhr", "ringuhr"};
+// Sekunden seit Mitternacht (Ortszeit) mit Bruchteil, fuer die Uhr-Animationen
+static float local_clock_s() {
+  timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
+  tm lt; time_t t = ts.tv_sec; localtime_r(&t, &lt);
+  return (float)(lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec) + (float)(ts.tv_nsec * 1e-9);
+}
 
 
 // ---- Letzte Animation merken (Datei neben dem Programm). Die Matrix-Bibliothek gibt nach dem Start die Root-Rechte ab, deshalb wird die Datei
@@ -479,6 +488,7 @@ int main(int argc, char **argv) {
   else names.push_back(anim);
   if (list) {
     for (const char *n : kAll) printf("%s\n", n);
+    for (const char *n : kClocks) printf("%s\n", n);
     printf("kalibrierbild   (nur einzeln: --anim kalibrierbild)\n");
     printf("# Testmuster zur Inbetriebnahme (--test alle, einzeln --anim test-NAME):\n");
     for (const auto &t : pitest::names()) printf("test-%-10s %s\n", t.c_str(), pitest::about(t));
@@ -524,6 +534,7 @@ int main(int argc, char **argv) {
 #endif
   if (web_on || fav_on) {  // --favoriten ohne --web: dieselbe gemischte Liste (CPU + Shader), nur eben ohne Webseite
     for (const char *n : kAll) entries.push_back({n, n, false});
+    for (const char *n : kClocks) entries.push_back({n, n, false});
     entries.push_back({"kalibrierbild", "kalibrierbild", false});
     for (const auto &t : pitest::names()) entries.push_back({"test: " + t, "test-" + t, false});
 #ifdef PI_GL
@@ -936,6 +947,7 @@ int main(int argc, char **argv) {
       }
     }
 
+    in.clock_s = local_clock_s();  // Systemzeit fuer die Uhr-Animationen
     if (audio) audio->fill(in);  // Lautstaerke, Baender, Beat (0, solange kein Ton ankommt)
     in_gl.level = in.level; in_gl.beat_id = in.beat_id; for (int k = 0; k < 16; k++) in_gl.bands[k] = in.bands[k];  // auch die Shader hoeren mit (uAud, uBeat, uAT)
 

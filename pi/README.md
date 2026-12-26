@@ -369,7 +369,7 @@ Erst wenn Panel A sauber ist (alle Muster in Ordnung, `get_throttled` weiter `0x
 ## Was dieses Programm noch nicht kann
 - WLAN/Hotspot: siehe Abschnitt 7b (noch nicht auf dem Pi erprobt)
 - IMU nur optional (`--imu`, MPU6050, siehe Abschnitt "IMU"); ohne ihn wird die Bewegung simuliert. Keine Tasten
-- Uhr, Wetter, Messwerte, Stadion und Zufallsmodus brauchen Daten bzw. andere Animationen und fehlen in der Liste
+- Digitaluhr und Ringuhr (seit 1.16) laufen mit der Systemzeit des Pi (Ortszeit, Zeitzone mit `timedatectl` pruefen; ohne Netz stimmt die Zeit nur, wenn eine Uhr-Batterie/NTP sie liefert). Wetter, Messwerte, Stadion und Zufallsmodus brauchen Daten bzw. andere Animationen und fehlen in der Liste
 - Vom ESP uebernommen: zufallsfarben, regen, sand, feuer, feuerwerk, muster, physarum, lenia, kuramoto, korallen, blitze, wasser, murmeln, schlange, schwarm. Noch nicht dabei: musik, energie (brauchen Mikrofon bzw. Daten), uhr, wetter, messwerte, stadion, zufall.
 - Ohne IMU laeuft wie beim ESP eine simulierte Bewegung (kippen, ab und zu schuetteln), damit wasser, murmeln, blitze, schwarm und Co. leben. `--no-sim` schaltet sie ab (feste Lage). Die OpenGL-Shader bekommen immer die feste Lage.
 - Farben koennen anders aussehen als auf dem ESP: die Bibliothek wendet eine eigene Helligkeitskurve an
