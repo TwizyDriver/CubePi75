@@ -375,6 +375,121 @@ WeatherViz::WeatherViz(const CubeLayout &layout, uint32_t seed) {
   for (int i = 0; i < 256; i++) sin_[i] = std::sin(6.28318531f * i / 256.0f);
 }
 
+
+// ---- Wettersymbole (Sonne, Wolke, Regen, Schnee, Gewitter, Nebel), mit Vektorformen und weichen Kanten gezeichnet.
+// Koordinaten x,y in -1..1 (y nach unten), t = Zeit in Sekunden fuer die kleinen Bewegungen.
+namespace {
+struct Pm {   // Farbe mit Deckkraft, "darueberlegen" in der Reihenfolge des Zeichnens
+  float r = 0, g = 0, b = 0, a = 0;
+  void over(float cr, float cg, float cb, float al) {
+    if (al <= 0.0f) return;
+    r = cr * al + r * (1 - al); g = cg * al + g * (1 - al); b = cb * al + b * (1 - al); a = al + a * (1 - al);
+  }
+};
+inline float cov(float sd, float aa) { return std::max(0.0f, std::min(1.0f, 0.5f - sd / aa)); }
+inline float sd_circle(float x, float y, float cx, float cy, float r) { return std::hypot(x - cx, y - cy) - r; }
+inline float sd_seg(float x, float y, float ax, float ay, float bx, float by, float w) {
+  const float px = x - ax, py = y - ay, dx = bx - ax, dy = by - ay;
+  const float h = std::max(0.0f, std::min(1.0f, (px * dx + py * dy) / (dx * dx + dy * dy)));
+  return std::hypot(px - dx * h, py - dy * h) - w;
+}
+inline float sd_box(float x, float y, float cx, float cy, float hx, float hy, float rr) {
+  const float qx = std::fabs(x - cx) - hx + rr, qy = std::fabs(y - cy) - hy + rr;
+  return std::hypot(std::max(qx, 0.0f), std::max(qy, 0.0f)) + std::min(std::max(qx, qy), 0.0f) - rr;
+}
+inline float fract1(float v) { return v - std::floor(v); }
+inline float mixf(float a, float b, float k) { return a + (b - a) * k; }
+
+// Wolke bei (ox,oy) mit Groesse s; Farbverlauf von oben (c0) nach unten (c1)
+void cloud(Pm &o, float x, float y, float ox, float oy, float s, const float *c0, const float *c1, float lift, float aa) {
+  const float lx = (x - ox) / s, ly = (y - oy) / s;
+  float d = sd_circle(lx, ly, -0.30f, 0.02f, 0.24f);
+  d = std::min(d, sd_circle(lx, ly, 0.00f, -0.16f, 0.32f));
+  d = std::min(d, sd_circle(lx, ly, 0.30f, 0.04f, 0.22f));
+  d = std::min(d, sd_box(lx, ly, 0.0f, 0.16f, 0.52f, 0.14f, 0.14f));
+  d *= s;
+  const float k = std::max(0.0f, std::min(1.0f, (ly + 0.5f) / 0.8f));
+  o.over(mixf(c0[0], c1[0], k) + lift, mixf(c0[1], c1[1], k) + lift, mixf(c0[2], c1[2], k) + lift, cov(d, aa));
+}
+
+// scene: 0 sonnig, 1 wolkig, 2 Regen, 3 Schnee, 4 Gewitter, 5 Nebel (wie WeatherViz); flash 0..1 = Blitz
+Pm weather_icon(int scene, float x, float y, float t, float flash) {
+  Pm o;
+  const float aa = 0.075f;
+  switch (scene) {
+    case 0: {
+      const float r0 = 0.38f * (1.0f + 0.025f * std::sin(t * 2.0f));
+      const float d = sd_circle(x, y, 0, 0, r0);
+      if (d > 0) o.over(255, 190, 50, std::exp(-d * 5.0f) * 0.30f);
+      const float sector = 0.78539816f;
+      float phi = std::atan2(y, x) - t * 0.3f;
+      phi -= sector * std::floor(phi / sector + 0.5f);
+      const float rr = std::hypot(x, y);
+      o.over(255, 170, 30, cov(sd_seg(rr * std::cos(phi), rr * std::sin(phi), 0.58f, 0, 0.86f, 0, 0.08f), aa));
+      const float k = std::min(1.0f, rr / r0);
+      o.over(mixf(255, 255, k), mixf(235, 165, k), mixf(110, 30, k), cov(d, aa));
+      break;
+    }
+    case 1: {
+      static const float w0[3] = {244, 247, 252}, w1[3] = {176, 190, 212};
+      const float dy = sd_circle(x, y, 0.34f, -0.32f, 0.26f);
+      o.over(255, 205, 70, cov(dy, aa));
+      cloud(o, x, y, 0.03f * std::sin(t * 0.6f) - 0.05f, 0.14f, 0.95f, w0, w1, 0, aa);
+      break;
+    }
+    case 2: {
+      static const float w0[3] = {150, 160, 182}, w1[3] = {84, 94, 120};
+      static const float xs[4] = {-0.40f, -0.14f, 0.12f, 0.38f};
+      for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 2; j++) {
+          const float ph = fract1(t * 0.85f + i * 0.27f + j * 0.5f);
+          const float yy = 0.10f + ph * 0.90f, xx = xs[i] - 0.10f * ph;
+          o.over(110, 185, 255, cov(sd_seg(x, y, xx, yy, xx - 0.05f, yy + 0.16f, 0.05f), aa) * (1.0f - ph * ph * ph));
+        }
+      cloud(o, x, y, 0.0f, -0.20f, 0.92f, w0, w1, 0, aa);
+      break;
+    }
+    case 3: {
+      static const float w0[3] = {190, 200, 220}, w1[3] = {120, 134, 162};
+      for (int i = 0; i < 6; i++) {
+        const float ph = fract1(t * 0.33f + i * 0.167f);
+        const float xx = -0.50f + 0.20f * i + 0.07f * std::sin(t * 1.6f + i * 2.1f), yy = 0.10f + ph * 0.92f;
+        o.over(255, 255, 255, cov(sd_circle(x, y, xx, yy, 0.075f), aa) * (1.0f - ph * ph));
+      }
+      cloud(o, x, y, 0.0f, -0.20f, 0.92f, w0, w1, 0, aa);
+      break;
+    }
+    case 4: {
+      static const float w0[3] = {105, 110, 135}, w1[3] = {52, 56, 76};
+      static const float bx[7] = {0.10f, -0.16f, -0.02f, -0.14f, 0.24f, 0.07f, 0.20f};
+      static const float by[7] = {0.02f, 0.44f, 0.44f, 0.96f, 0.30f, 0.30f, 0.02f};
+      // Blitz: Punkt-im-Vieleck mit vier Teilproben fuer weiche Kanten
+      int in = 0;
+      for (int sp = 0; sp < 4; sp++) {
+        const float px = x + ((sp & 1) ? 0.02f : -0.02f), py = y + ((sp & 2) ? 0.02f : -0.02f);
+        bool c = false;
+        for (int i = 0, j = 6; i < 7; j = i++)
+          if (((by[i] > py) != (by[j] > py)) && (px < (bx[j] - bx[i]) * (py - by[i]) / (by[j] - by[i]) + bx[i])) c = !c;
+        in += c;
+      }
+      const float vis = 0.45f + 0.55f * flash;
+      o.over(255, 225, 60, in / 4.0f * vis);
+      cloud(o, x, y, 0.0f, -0.20f, 0.92f, w0, w1, flash * 45.0f, aa);
+      break;
+    }
+    default: {
+      static const float w0[3] = {214, 219, 226}, w1[3] = {170, 178, 190};
+      for (int i = 0; i < 3; i++)
+        o.over(196, 204, 216, cov(sd_box(x, y, 0.12f * std::sin(t * 0.7f + i * 1.7f), 0.34f + 0.22f * i, 0.52f - 0.05f * i, 0.06f, 0.06f), aa) * 0.9f);
+      cloud(o, x, y, 0.0f, -0.28f, 0.80f, w0, w1, 0, aa);
+      break;
+    }
+  }
+  return o;
+}
+constexpr float kIconY = -10.0f, kIconR = 18.0f;   // Mitte und Halbgroesse des Symbols auf der Tafel (Pixeleinheiten)
+}  // namespace
+
 void WeatherViz::update(uint32_t dt_ms) {
   float dt = dt_ms * 0.001f;
   if (dt > 0.1f) dt = 0.1f;
@@ -411,14 +526,18 @@ void WeatherViz::update(uint32_t dt_ms) {
   char v[24], l[24];
   const int t = (int)std::lround(in_.temp_out);
   sign_.clear();
+  icon_on_ = false;
   if (!ok) {
     sign_.two(in_.weather_place ? "OFFLINE" : "ORT", -12.0f, 1.6f, "--", 5.0f, 2.6f);
     sign_.color(0, 150, 170, 200);
     sign_.color(1, 255, 255, 255);
   } else if (page_ == 0) {
     std::snprintf(v, sizeof v, "%doC", t == 0 ? 0 : t);
-    sign_.one(v, true, 3.0f);
+    sign_.one(v, true, 2.6f);
+    sign_.yc[0] = 16.0f;   // Zahl unten, Symbol darueber
+    sign_.scale[0] = fit_scale(sign_.line[0].width, 16.0f, 2.6f);
     sign_.color(0, 255, 255, 255);
+    icon_on_ = true;
   } else {
     if (page_ == 1) {
       const int lo = (int)std::lround(in_.temp_min), hi = (int)std::lround(in_.temp_max);
@@ -442,6 +561,7 @@ void WeatherViz::update(uint32_t dt_ms) {
     y0 = std::min(y0, sign_.yc[k] - 4.5f * sign_.scale[k]);
     y1 = std::max(y1, sign_.yc[k] + 4.5f * sign_.scale[k]);
   }
+  if (icon_on_) { xh = std::max(xh, kIconR * 1.1f); y0 = std::min(y0, kIconY - kIconR * 1.1f); }
   bx0_ = -xh; bx1_ = xh; by0_ = y0; by1_ = y1;
   flash_ *= std::exp(-dt / 0.12f);
   next_flash_ -= dt;
@@ -511,6 +631,17 @@ void WeatherViz::render(Frame &f) {
         if (X > bx0_ && X < bx1_ && Y > by0_ && Y < by1_) {
           const int dim = (int)(256.0f - 154.0f * sa);   // abgedunkelter Hintergrund (256 = unveraendert, 102 = 2/5)
           r = r * dim >> 8; g = g * dim >> 8; b = b * dim >> 8;
+          if (icon_on_) {
+            const float ix = X / kIconR, iy = (Y - kIconY) / kIconR;
+            if (ix > -1.15f && ix < 1.15f && iy > -1.15f && iy < 1.15f) {
+              const Pm ic = weather_icon(code, ix, iy, t_, flash_);
+              const float al = ic.a * sa;
+              if (al > 0.0f) {
+                const float inv = 1.0f / ic.a;
+                r += (int)((ic.r * inv - r) * al); g += (int)((ic.g * inv - g) * al); b += (int)((ic.b * inv - b) * al);
+              }
+            }
+          }
           for (int k = 0; k < sign_.n; k++) {
             const float sc = sign_.scale[k], dy = Y - sign_.yc[k];
             if (dy < -4.5f * sc || dy > 4.5f * sc || X < -(sign_.tw[k] * 0.5f + 1.5f) * sc || X > (sign_.tw[k] * 0.5f + 1.5f) * sc) continue;

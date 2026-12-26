@@ -81,6 +81,7 @@ int main() {
     Inputs none = in; none.weather_ok = false; none.weather_place = false;
     WeatherViz v3(pi_layout::blocks, 7);
     for (int i = 0; i < 120; i++) { v3.set_inputs(none); v3.update(16); v3.render(f); }
+    CHECK(!v3.icon(), "ohne Daten kein Symbol");
     CHECK(strcmp(v3.sign().txt[0], "ORT") == 0 && strcmp(v3.sign().txt[1], "--") == 0, "ohne Ort: ORT / --  (%s / %s)", v3.sign().txt[0], v3.sign().txt[1]);
     none.weather_place = true;
     for (int i = 0; i < 120; i++) { v3.set_inputs(none); v3.update(16); v3.render(f); }
@@ -97,6 +98,21 @@ int main() {
     CHECK(strstr(seen_txt[1], "-1/5") != nullptr, "Tief/Hoch gerundet: %s", seen_txt[1]);
     CHECK(strstr(seen_txt[2], "72%") != nullptr, "Regen: %s", seen_txt[2]);
     CHECK(strstr(seen_txt[3], "WIND SW") != nullptr && strstr(seen_txt[3], "18 KMH") != nullptr, "Wind: %s", seen_txt[3]);
+    {
+      // Symbol: je Wetterlage sichtbar und verschieden; nur auf der Temperaturseite
+      WeatherCfg w3; w3.minmax = w3.rain = w3.wind = false; live_cfg().set_weather(w3);
+      long sum[6];
+      for (int sc = 0; sc < 6; sc++) {
+        Inputs i2 = in; i2.weather = sc;
+        WeatherViz v5(pi_layout::blocks, 7);
+        for (int i = 0; i < 150; i++) { v5.set_inputs(i2); v5.update(16); v5.render(f); }
+        CHECK(v5.icon(), "Symbol bei Wetterlage %d", sc);
+        sum[sc] = lit(f);
+      }
+      int same = 0;
+      for (int a1 = 0; a1 < 6; a1++) for (int b1 = a1 + 1; b1 < 6; b1++) if (sum[a1] == sum[b1]) same++;
+      CHECK(same == 0, "alle sechs Bilder unterscheiden sich");
+    }
     CHECK(strstr(seen_txt[0], "3oC") != nullptr, "Temperatur: %s", seen_txt[0]);
   }
   unlink("/tmp/test_clockviz.cfg");

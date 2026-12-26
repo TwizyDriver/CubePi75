@@ -13,6 +13,7 @@
 
 #include <unistd.h>
 
+#include "livecfg.h"
 #include "audio.h"
 #include "bild.h"
 #include "energy.h"
@@ -65,6 +66,12 @@ int main(int argc, char **argv) {
   EnergySim esim(40.0f);
   ClockSim clk(10 * 3600.0f + 8 * 60.0f);
   WeatherSim wsim(1.2f);
+  int force_scene = -1;   // GIF_SCENE=0..5 erzwingt die Wetterlage und zeigt nur die Seite Temperatur (fuer Vorschaubilder)
+  if (const char *es = getenv("GIF_SCENE")) {
+    force_scene = atoi(es);
+    cube::WeatherCfg wc; wc.minmax = wc.rain = wc.wind = false;
+    cube::live_cfg().set_weather(wc);
+  }
   GaugeSim gsim;
   SportSim ssim(5, 3.0f);
   MotionSim msim(4);
@@ -78,6 +85,7 @@ int main(int argc, char **argv) {
     esim.step(dt); esim.fill(in);
     clk.step(dt * 60.0f); clk.fill(in);
     wsim.step(dt); wsim.fill(in);
+    if (force_scene >= 0) in.weather = force_scene;
     gsim.step(dt); gsim.fill(in);
     ssim.step(dt); ssim.fill(in);
     if (use_motion) { msim.step(dt); for (int i = 0; i < 3; i++) in.down[i] = msim.down()[i]; in.shake = msim.shake(); }

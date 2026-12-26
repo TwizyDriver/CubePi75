@@ -108,8 +108,10 @@ class WeatherViz : public InputAnimation {
   int code_ = -1, page_ = 0, shown_page_ = -1;
   float t_ = 0, fade_ = 0, flash_ = 0, next_flash_ = 2.0f;
   float page_t_ = 0, sign_a_ = 1.0f;   // Zeit auf der Seite, Helligkeit der Tafel (Ueberblenden)
+  bool icon_on_ = false;
   float bx0_ = 0, bx1_ = 0, by0_ = 0, by1_ = 0;   // Rechteck der Tafel (abgedunkelter Hintergrund)
  public:
+  bool icon() const { return icon_on_; }   // Wettersymbol sichtbar (Seite Temperatur mit Daten)
   int page() const { return page_; }   // 0 Temperatur, 1 Tief/Hoch, 2 Regen, 3 Wind (nur zum Testen)
   const Sign &sign() const { return sign_; }
 };
