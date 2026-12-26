@@ -4,7 +4,7 @@ Alle CPU-Animationen des CubePi75 als GIF (82 Stück). Jedes Bild zeigt zwei Ans
 
 - Ton (alle Animationen der Gruppe „Musik“), Energie, Uhr, Wetter, Messwerte und Sport kommen aus den Simulatoren des Projekts, auf dem echten Würfel aus Mikrofon-Stream bzw. Home Assistant.
 - Die Animationen laufen hier in Echtzeit (80 ms je GIF-Bild); langsame Prozesse wie Physarum oder Lenia wurden vorher einige Sekunden einlaufen gelassen.
-- Nicht dabei: die OpenGL-Shader (Plasma, Nebel, Tunnel, Kern, Matrix u. a.), weil sie eine GPU brauchen, sowie die Funktion „Eigene Bilder“ und die Testmuster.
+- Nicht dabei: die OpenGL-Shader (Plasma, Nebel, Tunnel, Kern, Matrix u. a.), weil sie eine GPU brauchen, sowie die Testmuster. Die Funktion „Eigene Bilder“ ist nur mit ihren Bewegungen am Ende der Seite gezeigt.
 - Neu erzeugen: siehe `pi/tools/make_gifs.py` (Kopfzeile erklärt den Aufruf).
 
 ## Farben und Muster
@@ -89,3 +89,13 @@ Flüssigkeit und Musik-Feuerwerk bekommen hier einen simulierten Lagesensor (der
 | <img src="gifs/anim-digitaluhr.gif" width="280" alt="Digitaluhr"><br>**Digitaluhr** | <img src="gifs/anim-ringuhr.gif" width="280" alt="Ringuhr"><br>**Ringuhr** | <img src="gifs/anim-wetter.gif" width="280" alt="Wetter"><br>**Wetter** |
 | <img src="gifs/anim-messwerte.gif" width="280" alt="Messwerte"><br>**Messwerte** | <img src="gifs/anim-energie.gif" width="280" alt="Energie"><br>**Energie** | <img src="gifs/anim-stadion.gif" width="280" alt="Stadion"><br>**Stadion** |
 | <img src="gifs/anim-startlogo.gif" width="280" alt="Startlogo"><br>**Startlogo** |  |  |
+
+## Eigene Bilder: Bewegungen
+
+Jedes eigene Bild oder Logo kann eine Bewegung bekommen (Webseite oder App, pro Bild einstellbar). Gezeigt ist ein selbst gezeichnetes Beispiel-Emblem in der Darstellung „Jede Seite“. Staub, Explosion, Wirbel und Glitch laufen als Ablauf mit Pause (Bild steht, löst sich auf, baut sich wieder auf), die übrigen laufen ununterbrochen. Dazu gibt es „Zufall“, das selbstständig zwischen den Effekten wechselt. Glanz und Wellen sind dezent und im GIF schwächer zu sehen als auf den LEDs.
+
+| | | |
+|:--:|:--:|:--:|
+| <img src="gifs/bewegung-drehen.gif" width="280" alt="Drehen"><br>**Drehen** | <img src="gifs/bewegung-wippen.gif" width="280" alt="Wippen"><br>**Wippen** | <img src="gifs/bewegung-staub.gif" width="280" alt="Staub"><br>**Staub** |
+| <img src="gifs/bewegung-explosion.gif" width="280" alt="Explosion"><br>**Explosion** | <img src="gifs/bewegung-wirbel.gif" width="280" alt="Wirbel"><br>**Wirbel** | <img src="gifs/bewegung-glitch.gif" width="280" alt="Glitch"><br>**Glitch** |
+| <img src="gifs/bewegung-wellen.gif" width="280" alt="Wellen"><br>**Wellen** | <img src="gifs/bewegung-pulsieren.gif" width="280" alt="Pulsieren"><br>**Pulsieren** | <img src="gifs/bewegung-glanz.gif" width="280" alt="Glanz"><br>**Glanz** |

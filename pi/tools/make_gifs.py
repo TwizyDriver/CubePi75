@@ -36,7 +36,7 @@ ANIMS = [
  ("stadion","Stadion","Anzeigen",12),("startlogo","Startlogo","Anzeigen",4),
 ]
 
-def build(gifgen, name, warm, outdir, frames=36, step=80, size=240):
+def build(gifgen, name, warm, outdir, frames=36, step=80, size=240, fname=None):
     tmp = tempfile.mkdtemp(prefix="gg_")
     try:
         subprocess.run([gifgen, name, str(frames), str(step), str(warm), tmp, str(size)], check=True)
@@ -47,16 +47,34 @@ def build(gifgen, name, warm, outdir, frames=36, step=80, size=240):
         for i, k in enumerate((0, len(ims) // 3, 2 * len(ims) // 3, len(ims) - 1)): sheet.paste(ims[k], (0, i * h))
         pal = sheet.quantize(colors=64, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
         q = [im.quantize(palette=pal, dither=Image.Dither.NONE) for im in ims]
-        path = os.path.join(outdir, "anim-%s.gif" % name)
+        path = os.path.join(outdir, fname or ("anim-%s.gif" % name))
         q[0].save(path, save_all=True, append_images=q[1:], duration=step, loop=0, optimize=True, disposal=1)
         return os.path.getsize(path)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
+# Bewegungen fuer eigene Bilder: (Effekt-Nr., Dateiname, Anzeigename, Laenge eines Durchlaufs in s)
+# gezeigt wird ein selbst gezeichnetes Emblem (Stern im Ring), Darstellung "Jede Seite"; aufrufen mit:  make_gifs.py ./gifgen ../docs/gifs bewegung
+MOTIONS = [(1, "drehen", "Drehen", 6.98), (2, "wippen", "Wippen", 11.0), (3, "staub", "Staub", 11.0), (4, "explosion", "Explosion", 7.7),
+           (5, "wirbel", "Wirbel", 7.8), (6, "glitch", "Glitch", 7.1), (7, "wellen", "Wellen", 9.0), (8, "pulsieren", "Pulsieren", 8.4), (9, "glanz", "Glanz", 8.4)]
+
+def build_motions(gifgen, outdir):
+    total = 0
+    step = 112   # ms je GIF-Bild (Vielfaches von 16)
+    for mv, fn, title, length in MOTIONS:
+        frames = int(round(length * 1000 / step))
+        sz = build(gifgen, "bild:2:%d" % mv, 0, outdir, frames=frames, step=step, size=200, fname="bewegung-%s.gif" % fn)
+        total += sz
+        print("bewegung-%-12s %7d KB (%d Bilder)" % (fn, sz // 1024, frames), flush=True)
+    return total
+
 def main():
     gifgen, outdir = sys.argv[1], sys.argv[2]
     only = set(sys.argv[3:])
     os.makedirs(outdir, exist_ok=True)
+    if only == {"bewegung"}:
+        print("zusammen %.1f MB" % (build_motions(gifgen, outdir) / 1e6))
+        return
     total = 0
     for name, title, grp, warm in ANIMS:
         if only and name not in only: continue
