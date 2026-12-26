@@ -130,9 +130,7 @@ std::unique_ptr<Animation> make_by_name(const char *n, const CubeLayout &l) {
   if (is("bild")) return std::make_unique<bild::BildAnim>(l);
   if (is("aurora")) return std::make_unique<Aurora>(l, 7);
   if (is("auge")) return std::make_unique<Eye>(l, 7);
-  if (is("pacman")) return std::make_unique<Pacman>(l, 7, 7);          // drei obere Flaechen
-  if (is("pacmanunten")) return std::make_unique<Pacman>(l, 7, 56);    // drei untere Flaechen
-  if (is("pacman6")) return std::make_unique<Pacman>(l, 7, 63);        // alle sechs Flaechen
+  if (is("pacman") || is("pacmanunten") || is("pacman6")) return std::make_unique<Pacman>(l, 7);   // die alten Namen unten/6 gibt es nicht mehr (gespeicherte Zeitplaene laufen weiter)
   if (is("sandflach")) return std::make_unique<Sand>(l, 7, 600, false);  // ohne Emblem: flache Fuellung wie Wasser
   if (is("regen")) return std::make_unique<MatrixRain>(l, 7);
   if (is("feuer")) return std::make_unique<Fire>(l, 7);
@@ -222,7 +220,7 @@ std::unique_ptr<Animation> make_by_name(const char *n, const CubeLayout &l) {
 }
 
 bool is_game_name(const std::string &name) {
-  static const char *const kGames[] = {"pacman", "pacmanunten", "pacman6", "schlange", "tron", "zauberwuerfel", "wuerfeln", "tetris", "pong"};
+  static const char *const kGames[] = {"pacman", "schlange", "tron", "zauberwuerfel", "wuerfeln", "tetris", "pong"};
   for (const char *g : kGames)
     if (name == g) return true;
   return false;

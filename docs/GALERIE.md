@@ -46,7 +46,7 @@ Alle CPU-Animationen des CubePi75 als GIF (82 Stück). Jedes Bild zeigt zwei Ans
 | | | |
 |:--:|:--:|:--:|
 | <img src="gifs/anim-schlange.gif" width="280" alt="Schlange"><br>**Schlange** | <img src="gifs/anim-schwarm.gif" width="280" alt="Schwarm"><br>**Schwarm** | <img src="gifs/anim-tron.gif" width="280" alt="Tron"><br>**Tron** |
-| <img src="gifs/anim-pacman.gif" width="280" alt="Pacman"><br>**Pacman** | <img src="gifs/anim-pacmanunten.gif" width="280" alt="Pacman unten"><br>**Pacman unten** | <img src="gifs/anim-pacman6.gif" width="280" alt="Pacman alle Seiten"><br>**Pacman alle Seiten** |
+| <img src="gifs/anim-pacman.gif" width="280" alt="Pacman"><br>**Pacman** | | |
 | <img src="gifs/anim-auge.gif" width="280" alt="Auge"><br>**Auge** |  |  |
 
 ## Weltraum

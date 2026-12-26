@@ -227,7 +227,7 @@ zufallsfarben:["Zufallsfarben","Muster"],muster:["Muster","Muster"],physarum:["P
 kaleidoskop:["Kaleidoskop","Muster"],moire:["Moiré","Muster"],chladni:["Chladni","Muster"],buntglas:["Buntglas","Muster"],voronoi:["Voronoi","Muster"],
 zyklisch:["Zyklisch","Muster"],gehirn:["Gehirn","Muster"],hodgepodge:["Hodgepodge","Muster"],reaktion:["Reaktion","Muster"],leben:["Spiel des Lebens","Muster"],
 ameise:["Ameise","Muster"],tesserakt:["Tesserakt","Muster"],schaltkreis:["Schaltkreis","Muster"],glasfaser:["Glasfaser","Muster"],
-pacman:["Pac-Man","Spiele"],pacmanunten:["Pac-Man unten","Spiele"],pacman6:["Pac-Man 6","Spiele"],schlange:["Schlange","Spiele"],tron:["Tron","Spiele"],zauberwuerfel:["Zauberwürfel","Spiele"],
+pacman:["Pac-Man","Spiele"],schlange:["Schlange","Spiele"],tron:["Tron","Spiele"],zauberwuerfel:["Zauberwürfel","Spiele"],
 hologramm:["Hologramm","Hologramme"],holoformen:["Holo-Formen","Hologramme"],holoraster:["Holo-Raster","Hologramme"],
 startlogo:["Startlogo","Hologramme"],reaktorkern:["Reaktorkern","Hologramme"],bild:["Eigene Bilder","Bilder"],musik:["Musik","Musik"],musikkreis:["Musikkreis","Musik"],musikschock:["Schockwelle","Musik"],musikfall:["Wasserfall","Musik"],musikfluessig:["Flüssigkeit","Musik"],
 musikwarp:["Sternenflug","Musik"],musikmandala:["Mandala","Musik"],musikfeuerwerk:["Musik-Feuerwerk","Musik"],musikbass:["Bassdrum","Musik"],musikplasma:["Audio-Plasma","Musik"],

@@ -23,7 +23,7 @@ ANIMS = [
  ("feuer","Feuer","Natur und Wetter",6),("blitze","Blitze","Natur und Wetter",6),("aurora","Aurora","Natur und Wetter",6),
  ("gluehwuermchen","Glühwürmchen","Natur und Wetter",6),("feuerwerk","Feuerwerk","Natur und Wetter",6),("schlange","Schlange","Spiele und Tiere",6),
  ("schwarm","Schwarm","Spiele und Tiere",6),("tron","Tron","Spiele und Tiere",6),("pacman","Pacman","Spiele und Tiere",6),
- ("pacmanunten","Pacman unten","Spiele und Tiere",6),("pacman6","Pacman alle Seiten","Spiele und Tiere",6),("auge","Auge","Spiele und Tiere",6),
+ ("auge","Auge","Spiele und Tiere",6),
  ("galaxie","Galaxie","Weltraum",6),("sterne","Sterne","Weltraum",6),("sternenstaub","Sternenstaub","Weltraum",12),("sternschnuppen","Sternschnuppen","Weltraum",6),
  ("planet","Planet","Weltraum",6),("schwarzesloch","Schwarzes Loch","Weltraum",6),("supernova","Supernova","Weltraum",9),
  ("hologramm","Hologramm","Hologramme",4),("holoformen","Holo-Formen","Hologramme",4),("holoraster","Holo-Raster","Hologramme",4),

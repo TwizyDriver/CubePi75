@@ -316,7 +316,7 @@ class MainActivity : Activity() {
         Triple("hodgepodge", "Hodgepodge", "Muster"), Triple("reaktion", "Reaktion", "Muster"), Triple("leben", "Spiel des Lebens", "Muster"),
         Triple("ameise", "Ameise", "Muster"), Triple("tesserakt", "Tesserakt", "Muster"), Triple("schaltkreis", "Schaltkreis", "Muster"),
         Triple("glasfaser", "Glasfaser", "Muster"),
-        Triple("pacman", "Pac-Man", "Spiele"), Triple("pacmanunten", "Pac-Man unten", "Spiele"), Triple("pacman6", "Pac-Man 6", "Spiele"),
+        Triple("pacman", "Pac-Man", "Spiele"),
         Triple("schlange", "Schlange", "Spiele"), Triple("tron", "Tron", "Spiele"), Triple("zauberwuerfel", "Zauberwürfel", "Spiele"),
         Triple("hologramm", "Hologramm", "Hologramme"), Triple("holoformen", "Holo-Formen", "Hologramme"),
         Triple("holoraster", "Holo-Raster", "Hologramme"), Triple("startlogo", "Startlogo", "Hologramme"), Triple("reaktorkern", "Reaktorkern", "Hologramme"),
