@@ -126,6 +126,89 @@ int main() {
     CHECK(e.alarm(5).on && e.alarm(5).h == 6, "Datei wird gespeichert und wieder gelesen");
     unlink("/tmp/test_alarm.cfg");
   }
+  // --- Zeitplan
+  {
+    AlarmHub h;
+    PlanEntry a; a.on = true; a.h = 22; a.m = 0; a.off = true;
+    PlanEntry b; b.on = true; b.h = 6; b.m = 0; b.bright = 40; b.anim = "digitaluhr";
+    CHECK(h.set_plan(0, a) && h.set_plan(1, b), "Regeln setzen");
+    CHECK(!h.set_plan(8, a), "falsche Nummer");
+    AlarmHub h1;
+    h1.set_plan(0, a); h1.set_plan(1, b);
+    h1.tick(0.1, 23 * 3600, 2);
+    AlarmEvents e = h1.poll_events();
+    CHECK(e.plan && e.rule.off, "beim Start um 23 Uhr gilt 'aus'");
+    AlarmHub h2;
+    h2.set_plan(0, a); h2.set_plan(1, b);
+    h2.tick(0.1, 7 * 3600, 2);
+    e = h2.poll_events();
+    CHECK(e.plan && !e.rule.off && e.rule.bright == 40 && e.rule.anim == "digitaluhr", "beim Start um 7 Uhr gilt 'an' mit Helligkeit und Animation");
+    AlarmHub h3;
+    h3.set_plan(0, a); h3.set_plan(1, b);
+    h3.tick(0.1, 3 * 3600, 2);
+    e = h3.poll_events();
+    CHECK(e.plan && e.rule.off, "um 3 Uhr gilt noch die Regel vom Vorabend");
+    // Uebergang
+    double clk = 21 * 3600 + 59 * 60 + 50;
+    AlarmHub h4;
+    h4.set_plan(0, a); h4.set_plan(1, b);
+    h4.tick(0.1, clk, 2);
+    h4.poll_events();
+    int fired = 0;
+    for (int i = 0; i < 300; i++) { clk += 0.1; h4.tick(0.1, clk, 2); e = h4.poll_events(); if (e.plan) { fired++; CHECK(e.rule.off, "Regel 'aus' um 22:00"); } }
+    CHECK(fired == 1, "genau einmal um 22:00 (%d)", fired);
+    // Wochentage: nur Montag/Dienstag
+    AlarmHub h5;
+    PlanEntry c; c.on = true; c.h = 8; c.m = 0; c.days = 1 | 2; c.bright = 70;
+    h5.set_plan(2, c);
+    h5.tick(0.1, 7 * 3600, 3);   // Donnerstag 7 Uhr: letzter Dienstag 8 Uhr gilt
+    e = h5.poll_events();
+    CHECK(e.plan && e.rule.bright == 70, "Regel von Dienstag gilt noch am Donnerstag");
+    AlarmHub h6;
+    h6.set_plan(2, c);
+    h6.tick(0.1, 7 * 3600 + 59 * 60 + 50, 2);   // Mittwoch 7:59:50
+    h6.poll_events();
+    fired = 0;
+    for (int i = 0; i < 300; i++) { h6.tick(0.1, 7 * 3600 + 59 * 60 + 50 + i * 0.1, 2); if (h6.poll_events().plan) fired++; }
+    CHECK(fired == 0, "Mittwoch ist nicht dabei");
+    // Zeitsprung nach dem Start
+    AlarmHub h7;
+    h7.set_plan(0, a); h7.set_plan(1, b);
+    h7.tick(0.1, 10.0, 2);
+    h7.poll_events();
+    h7.tick(0.1, 12 * 3600, 2);
+    e = h7.poll_events();
+    CHECK(e.plan && e.rule.anim == "digitaluhr", "nach einem Zeitsprung wird die gueltige Regel neu bestimmt");
+    // keine Regel
+    AlarmHub h8;
+    h8.tick(0.1, 100, 0);
+    CHECK(!h8.poll_events().plan, "ohne Regeln kein Ereignis");
+    // Speichern und Bereinigen
+    PlanEntry d; d.on = true; d.h = 5; d.m = 7; d.days = 31; d.bright = 25; d.anim = "gl: plasma, x";
+    h.set_plan(3, d);
+    AlarmHub g;
+    g.parse(h.serialize());
+    CHECK(g.plan(3).on && g.plan(3).h == 5 && g.plan(3).days == 31 && g.plan(3).bright == 25 && g.plan(3).anim == "gl: plasma x", "Regel gespeichert: '%s'", g.plan(3).anim.c_str());
+    CHECK(g.plan(0).off && g.plan(0).h == 22, "'aus' gespeichert");
+    PlanEntry z; z.on = true; z.off = true; z.bright = 50; z.anim = "x";
+    h.set_plan(4, z);
+    CHECK(h.plan(4).bright == 0 && h.plan(4).anim.empty(), "bei 'aus' gibt es keine Helligkeit/Animation");
+    // Web
+    LiveReply r;
+    alarm_handle_api(h, "POST", "/api/plan/set", "i=5&on=1&h=23&m=30&days=0&mode=on&bright=20&anim=gl%3A+plasma", r);
+    CHECK(r.status == 200 && h.plan(5).on && h.plan(5).h == 23 && h.plan(5).bright == 20 && h.plan(5).anim == "gl: plasma", "Regel per Web");
+    CHECK(r.body.find("\"plans\":[{\"i\":0") != std::string::npos && r.body.find("\"anim\":\"gl: plasma\"") != std::string::npos && r.body.find("\"blank\":false") != std::string::npos, "Status enthaelt Regeln: %s", r.body.c_str());
+    alarm_handle_api(h, "POST", "/api/plan/set", "i=5&mode=aus", r);
+    CHECK(r.status == 400, "falscher Modus");
+    alarm_handle_api(h, "POST", "/api/plan/set", "i=5&bright=101", r);
+    CHECK(r.status == 400, "falsche Helligkeit");
+    alarm_handle_api(h, "POST", "/api/plan/set", "i=9", r);
+    CHECK(r.status == 400, "falsche Nummer per Web");
+    alarm_handle_api(h, "POST", "/api/plan/clear", "i=5", r);
+    CHECK(!h.plan(5).on && h.plan(5).anim.empty(), "Regel loeschen");
+    h.set_blank(true);
+    CHECK(h.blank(), "Dunkel-Anzeige");
+  }
   // --- Sanduhr
   {
     TimerSnap t;

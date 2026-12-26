@@ -521,7 +521,7 @@ void Server::handle(int cfd) {
     send_all(cfd, reply("200 OK", kJson, wlan_json()));
   } else if (r.path == "/api/wlan" && r.method == "POST") {
     send_all(cfd, reply("200 OK", kJson, wlan_post(body)));
-  } else if (r.path == "/api/alarm" || r.path.rfind("/api/alarm/", 0) == 0 || r.path.rfind("/api/timer/", 0) == 0 || r.path.rfind("/api/sand/", 0) == 0) {
+  } else if (r.path == "/api/alarm" || r.path.rfind("/api/alarm/", 0) == 0 || r.path.rfind("/api/timer/", 0) == 0 || r.path.rfind("/api/sand/", 0) == 0 || r.path.rfind("/api/plan/", 0) == 0) {
     cube::LiveReply lr;
     cube::alarm_handle_api(cube::alarm_hub(), r.method, r.path, r.query, lr);
     const char *status = lr.status == 200 ? "200 OK" : (lr.status == 404 ? "404 Not Found" : "400 Bad Request");

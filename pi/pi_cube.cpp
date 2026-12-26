@@ -790,6 +790,7 @@ int main(int argc, char **argv) {
   size_t fw_resume = 0;
   double fw_poll_t = 1e9, fw_end_t = 0;
   int bright = (int)std::lround(mo.brightness * 255.0 / 100.0);  // 0..255 wie auf dem ESP
+  bool plan_blank = false;  // Zeitplan: Wuerfel dunkel (jede Bedienung ueber Webseite/App schaltet wieder ein)
   float fps_now = 0;
   int fps_frames = 0;
   auto t_fps = Clock::now();
@@ -903,6 +904,7 @@ int main(int argc, char **argv) {
     }
     if (got_cmd && !fw_mode) {
       const size_t n = entries.size();
+      if (plan_blank && (wc.anim >= 0 || wc.next || wc.prev || wc.step || wc.bright >= 0)) { plan_blank = false; cube::alarm_hub().set_blank(false); }
       if (wc.anim >= 0) select((size_t)wc.anim);
       if (wc.next) select(cur + (size_t)wc.next);
       if (wc.prev) select(cur + n - ((size_t)wc.prev % n));
@@ -983,6 +985,22 @@ int main(int argc, char **argv) {
           if ((int)cur != ti) select((size_t)ti);
         }
       }
+      if (ae.plan) {   // Zeitplan: dunkel oder an (mit Helligkeit und Animation)
+        const cube::PlanEntry &pr = ae.rule;
+        plan_blank = pr.off;
+        cube::alarm_hub().set_blank(plan_blank);
+        if (!pr.off) {
+          if (pr.bright > 0) {
+            bright = (int)std::lround(pr.bright * 255.0 / 100.0);
+            if (matrix) matrix->SetBrightness((uint8_t)pr.bright);
+          }
+          const bool on_timer = cur < entries.size() && (entries[cur].name == "sanduhr" || entries[cur].name == "timer") && cube::alarm_hub().timer().active;
+          const int pi = pr.anim.empty() ? -1 : find_entry(pr.anim.c_str());
+          if (pi >= 0 && !on_timer && (int)cur != pi) select((size_t)pi);
+        }
+        printf("Zeitplan: %s%s%s\n", pr.off ? "Wuerfel aus" : "Wuerfel an", pr.bright > 0 ? (" , Helligkeit " + std::to_string(pr.bright) + " %").c_str() : "", pr.anim.empty() ? "" : (" , Animation " + pr.anim).c_str());
+        fflush(stdout);
+      }
       if (ae.ended && timer_prev >= 0) {
         const bool on_timer = cur < entries.size() && (entries[cur].name == "sanduhr" || entries[cur].name == "timer");
         if (on_timer) select((size_t)timer_prev);
@@ -1009,6 +1027,7 @@ int main(int argc, char **argv) {
       a->render(frame);
       t2 = Clock::now();
     }
+    if (plan_blank) std::memset(frame.raw(), 0, 384 * 64 * 3);   // Zeitplan: dunkel (der Alarm blinkt trotzdem)
     alarm_overlay.apply(frame, cube::alarm_hub().ring());   // blinkt ueber jeder Animation, solange ein Timer oder Wecker klingelt
     auto t_blit = Clock::now();
     if (matrix) {

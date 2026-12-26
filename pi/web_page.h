@@ -43,6 +43,7 @@ input[type=range]{width:100%;height:40px;margin:2px 0 0;accent-color:var(--on)}
 input[type=search],input[type=text]{width:100%;min-height:44px;background:var(--card);color:var(--fg);border:0;border-radius:14px;padding:8px 14px;font:inherit}
 input[type=search]{margin:0 0 10px}
 input[type=number],input[type=time]{min-height:44px;background:var(--bg);color:var(--fg);border:0;border-radius:12px;padding:6px 10px;font:inherit;width:100%;box-sizing:border-box}
+select{flex:1;min-width:0;min-height:40px;background:var(--btn);color:var(--fg);border:0;border-radius:12px;padding:6px 10px;font:inherit;max-width:100%}
 .alr{background:var(--bg);border-radius:12px;padding:8px;margin:8px 0 0}
 .ringbar{background:#8a2f00;color:#fff}
 #hint{color:var(--mut);font-size:13px;margin:2px 2px 8px}
@@ -166,6 +167,12 @@ button.del{color:var(--bad)}
 <div class="seg" id="sdmode"></div>
 <div class="lab"><span>Dauer der Vorführung (ohne Timer)</span><b id="sddv"></b></div>
 <input type="range" id="sdd" min="5" max="600" step="5">
+</details>
+<details class="card" id="plancard"><summary>Zeitplan</summary>
+<div class="hint" style="margin-top:8px">Ab der eingestellten Uhrzeit (an den gewählten Tagen) macht der Würfel, was die Regel sagt: dunkel werden, oder anschalten mit bestimmter Helligkeit und Animation. Die jeweils zuletzt begonnene Regel gilt, auch nach einem Neustart. Eine Bedienung per Handy schaltet den Würfel sofort wieder an.</div>
+<div id="plstat" class="hint"></div>
+<div id="pllist"></div>
+<div class="row"><button id="pladd">Regel hinzufügen</button></div>
 </details>
 <h2>Animationen</h2>
 <input type="search" id="q" placeholder="Animation suchen …" autocomplete="off">
@@ -540,7 +547,7 @@ $("lvnow").onclick=function(){lvMsg("Wird abgerufen …");lvGet("/api/live/refre
 $("livecard").ontoggle=function(){if(this.open)lvLoad()};
 setInterval(function(){if(!$("livecard").hidden&&$("livecard").open&&!lvT)lvLoad()},6000);
 
-var al=null,alT=0;
+var al=null,alT=0,alSig="";
 function pad2(n){return(n<10?"0":"")+n}
 function fmtT(sec){sec=Math.max(0,Math.ceil(sec));var h=Math.floor(sec/3600),m=Math.floor(sec/60)%60,s=sec%60;return h?(h+":"+pad2(m)+":"+pad2(s)):(pad2(m)+":"+pad2(s))}
 function alApi(u){return lvGet(u,true).then(function(j){if(j.error){$("tmmsg").textContent=j.error;$("tmmsg").style.color="var(--bad)"}else{$("tmmsg").textContent="";alRender(j)}}).catch(function(){$("tmmsg").textContent="Keine Verbindung zum CubePi75";$("tmmsg").style.color="var(--bad)"})}
@@ -555,7 +562,8 @@ function alRender(j){
   $("tmpa").textContent=t.running?"Pause":"Weiter";
   var pre=[[60,"1 min"],[180,"3 min"],[300,"5 min"],[600,"10 min"],[900,"15 min"],[1800,"30 min"],[3600,"1 h"]];
   var e=$("tmpre");if(!e.firstChild)pre.forEach(function(x){var b=document.createElement("button");b.textContent=x[1];b.onclick=function(){alApi("/api/timer/start?s="+x[0]+"&view=sanduhr")};e.appendChild(b)});
-  if(!alT){
+  var sig=JSON.stringify([j.alarms,j.plans]);
+  if(!alT&&sig!==alSig){alSig=sig;
     var L=$("alist");L.innerHTML="";
     j.alarms.forEach(function(a){
       if(!(a.on||a.h!==7||a.m!==0||a.days!==0))return;
@@ -575,7 +583,9 @@ function alRender(j){
       var hh=document.createElement("div");hh.className="hint";hh.textContent=a.days?"wiederholt an den markierten Tagen":"einmalig (schaltet sich danach aus)";d.appendChild(hh);
       L.appendChild(d);
     });
+    plRender(j);
   }
+  $("plstat").textContent=j.blank?"Der Würfel ist gerade durch den Zeitplan dunkel.":"";
   segs("sdmode",[[0,"Bunt"],[1,"Schichten"],[2,"Einfarbig"]],j.sand.mode,function(v){alApi("/api/sand/set?mode="+v)});
   if(!alT)$("sdd").value=Math.min(600,j.sand.dur);
   $("sddv").textContent=$("sdd").value+" s";
@@ -597,9 +607,57 @@ $("aladd").onclick=function(){
 };
 $("sdd").oninput=function(){alT=1;$("sddv").textContent=$("sdd").value+" s"};
 $("sdd").onchange=function(){alApi("/api/sand/set?dur="+$("sdd").value).then(function(){alT=0})};
+
+function plRender(j){
+  var L=$("pllist");L.innerHTML="";var used=0;
+  j.plans.forEach(function(p){
+    if(!(p.on||p.h!==22||p.m!==0||p.days!==0||p.off||p.bright||p.anim))return;
+    used++;
+    var d=document.createElement("div");d.className="alr";
+    var r1=document.createElement("div");r1.className="row";r1.style.marginTop="0";
+    var tb=document.createElement("button");tb.textContent=p.on?"An":"Aus";tb.className=p.on?"on":"";tb.style.flex="none";tb.style.minWidth="64px";
+    tb.onclick=function(){alApi("/api/plan/set?i="+p.i+"&on="+(p.on?0:1))};
+    var ti=document.createElement("input");ti.type="time";ti.value=pad2(p.h)+":"+pad2(p.m);
+    ti.onchange=function(){var q=ti.value.split(":");if(q.length===2)alApi("/api/plan/set?i="+p.i+"&h="+(+q[0])+"&m="+(+q[1]))};
+    var db=document.createElement("button");db.textContent="Löschen";db.className="del";db.style.flex="none";
+    db.onclick=function(){alApi("/api/plan/clear?i="+p.i)};
+    r1.appendChild(tb);r1.appendChild(ti);r1.appendChild(db);d.appendChild(r1);
+    var sg=document.createElement("div");sg.className="seg";sg.style.marginTop="8px";
+    DAYS.forEach(function(n,k){var b=document.createElement("button");b.textContent=n;b.className=(p.days&(1<<k))?"on":"";b.style.padding="6px 10px";
+      b.onclick=function(){alApi("/api/plan/set?i="+p.i+"&days="+(p.days^(1<<k)))};sg.appendChild(b)});
+    d.appendChild(sg);
+    var hh=document.createElement("div");hh.className="hint";hh.textContent=p.days?"an den markierten Tagen":"jeden Tag";d.appendChild(hh);
+    var md=document.createElement("div");md.className="seg";
+    [["off","Würfel aus"],["on","Würfel an"]].forEach(function(x){var b=document.createElement("button");b.textContent=x[1];b.className=((x[0]==="off")===!!p.off)?"on":"";
+      b.onclick=function(){alApi("/api/plan/set?i="+p.i+"&mode="+x[0])};md.appendChild(b)});
+    d.appendChild(md);
+    if(!p.off){
+      var r3=document.createElement("div");r3.className="row";
+      var sb=document.createElement("select");
+      [[0,"Helligkeit unverändert"],[10,"10 %"],[25,"25 %"],[50,"50 %"],[75,"75 %"],[100,"100 %"]].forEach(function(x){var o=document.createElement("option");o.value=x[0];o.textContent=x[1];if(x[0]===p.bright)o.selected=true;sb.appendChild(o)});
+      sb.onchange=function(){alApi("/api/plan/set?i="+p.i+"&bright="+sb.value)};
+      var sa=document.createElement("select");
+      var o0=document.createElement("option");o0.value="";o0.textContent="Animation unverändert";sa.appendChild(o0);
+      var known=false;
+      entries.filter(function(e){return!e.h}).forEach(function(e){var o=document.createElement("option");o.value=e.raw;o.textContent=e.t;if(e.raw===p.anim){o.selected=true;known=true}sa.appendChild(o)});
+      if(p.anim&&!known){var ox=document.createElement("option");ox.value=p.anim;ox.textContent=p.anim;ox.selected=true;sa.appendChild(ox)}
+      sa.onchange=function(){alApi("/api/plan/set?i="+p.i+"&anim="+encodeURIComponent(sa.value||""))};
+      r3.appendChild(sb);r3.appendChild(sa);d.appendChild(r3);
+    }
+    L.appendChild(d);
+  });
+  if(!used){var e=document.createElement("div");e.className="hint";e.textContent="Noch keine Regel. Beispiel: 22:00 Würfel aus, 06:30 Würfel an mit Digitaluhr.";L.appendChild(e)}
+}
+$("pladd").onclick=function(){
+  if(!al)return;
+  var free=-1;al.plans.forEach(function(p){if(free<0&&!(p.on||p.h!==22||p.m!==0||p.days!==0||p.off||p.bright||p.anim))free=p.i});
+  if(free<0){$("tmmsg").textContent="Alle 8 Regeln sind belegt.";$("tmmsg").style.color="var(--bad)";return}
+  alApi("/api/plan/set?i="+free+"&on=1&h=22&m=0&days=0&mode=off");
+};
+$("plancard").ontoggle=function(){if(this.open)alLoad()};
 $("timercard").ontoggle=function(){if(this.open)alLoad()};
 setInterval(function(){if(!alT)alLoad()},3000);
-setInterval(function(){if($("timercard").open&&!alT)alLoad()},1000);
+setInterval(function(){if(($("timercard").open||$("plancard").open)&&!alT)alLoad()},1000);
 function start(){
   get("/api/list").then(function(l){
     names=l;build();

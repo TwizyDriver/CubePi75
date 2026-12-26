@@ -17,6 +17,17 @@ struct AlarmEntry {
   int days = 0;   // Bitmaske Mo=1 ... So=64; 0 = einmalig (danach aus)
 };
 
+// Zeitplan: ab dieser Uhrzeit (an den Tagen) gilt eine Aktion; sie wird einmal ausgefuehrt, wenn die Zeit erreicht ist
+// (und nach dem Start sowie nach einem Zeitsprung die zuletzt begonnene Regel).
+struct PlanEntry {
+  bool on = false;
+  int h = 22, m = 0;
+  int days = 0;           // Bitmaske Mo=1 ... So=64; 0 = jeden Tag
+  bool off = false;       // true: Wuerfel dunkel; false: Wuerfel an
+  int bright = 0;         // 0 = Helligkeit unveraendert, sonst 1..100 Prozent (nur bei "an")
+  std::string anim;       // leer = Animation unveraendert, sonst Name der Animation (nur bei "an")
+};
+
 struct SandCfg {
   int mode = 0;       // 0 bunt, 1 Schichten (Regenbogen von oben nach unten), 2 einfarbig (bernstein)
   int default_s = 60; // Dauer, wenn die Sanduhr ohne Timer laeuft (Vorfuehrung), 5..5940
@@ -41,6 +52,8 @@ struct RingSnap {
 
 // Ereignisse fuer die Hauptschleife (werden mit poll_events abgeholt)
 struct AlarmEvents {
+  bool plan = false;       // eine Zeitplan-Regel ist eingetreten
+  PlanEntry rule;
   bool started = false;    // Timer wurde gestartet -> passende Anzeige waehlen
   int view = 0;
   bool ended = false;      // Timer gestoppt oder quittiert -> frueherige Anzeige wiederherstellen
@@ -49,6 +62,7 @@ struct AlarmEvents {
 class AlarmHub {
  public:
   static constexpr int kMax = 8;
+  static constexpr int kMaxPlan = 8;
   static constexpr double kMaxTimer = 99 * 3600.0 + 59 * 60.0 + 59.0;
   static constexpr double kRingMax_s = 300.0;   // nach 5 Minuten hoert das Klingeln von selbst auf
 
@@ -67,6 +81,13 @@ class AlarmHub {
   AlarmEntry alarm(int i) const;
   bool set_alarm(int i, const AlarmEntry &a);   // false bei falscher Nummer/Uhrzeit
   void clear_alarm(int i);
+
+  // --- Zeitplan
+  PlanEntry plan(int i) const;
+  bool set_plan(int i, const PlanEntry &p);     // false bei falscher Nummer/Uhrzeit
+  void clear_plan(int i);
+  void set_blank(bool b);                       // Hauptschleife meldet: Wuerfel ist durch den Zeitplan dunkel
+  bool blank() const;
 
   // --- Sanduhr-Einstellungen
   SandCfg sand() const;
@@ -93,6 +114,10 @@ class AlarmHub {
   void save_locked();
   mutable std::mutex mu_;
   AlarmEntry al_[kMax];
+  PlanEntry pl_[kMaxPlan];
+  bool blank_ = false;
+  int active_plan_locked(double clock_s, int wd) const;
+  void plan_eval_locked(double clock_s, int wd);
   SandCfg sand_;
   // Timer
   bool t_active_ = false, t_running_ = false;
