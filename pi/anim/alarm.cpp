@@ -245,7 +245,15 @@ int AlarmHub::active_plan_locked(double clock_s, int wd) const {
 
 void AlarmHub::plan_eval_locked(double clock_s, int wd) {
   const int i = active_plan_locked(clock_s, wd);
-  if (i >= 0) { ev_.plan = true; ev_.rule = pl_[i]; }
+  if (i < 0) return;
+  // Beim Start (Update, Neustart) laesst sich aus den Regeln nur ablesen, ob der Wuerfel dunkel SEIN SOLL, wenn es ein Zeitfenster gibt (eine 'aus'-Regel UND eine 'an'-Regel).
+  // Nur eine 'aus'-Regel ohne 'an'-Regel sagt nichts darueber, ob jemand den Wuerfel danach wieder eingeschaltet hat: dann bleibt er nach dem Neustart an.
+  if (pl_[i].off) {
+    bool has_on = false;
+    for (int k = 0; k < kMaxPlan; k++) if (pl_[k].on && !pl_[k].off) has_on = true;
+    if (!has_on) return;
+  }
+  ev_.plan = true; ev_.rule = pl_[i];
 }
 
 SandCfg AlarmHub::sand() const { std::lock_guard<std::mutex> g(mu_); return sand_; }

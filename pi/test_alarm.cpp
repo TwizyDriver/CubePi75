@@ -183,6 +183,15 @@ int main() {
     AlarmHub h8;
     h8.tick(0.1, 100, 0);
     CHECK(!h8.poll_events().plan, "ohne Regeln kein Ereignis");
+    AlarmHub h9;  // nur 'aus' (22:05), keine 'an'-Regel: nach einem Neustart um 18:35 darf der Wuerfel nicht dunkel werden
+    PlanEntry only_off; only_off.on = true; only_off.h = 22; only_off.m = 5; only_off.off = true;
+    h9.set_plan(0, only_off);
+    h9.tick(0.1, 18 * 3600 + 35 * 60, 2);
+    CHECK(!h9.poll_events().plan, "nur 'aus'-Regel: kein Dunkelschalten beim Start");
+    double clk9 = 22 * 3600 + 4 * 60 + 58;  // um 22:05 selbst schaltet sie trotzdem dunkel
+    int fired9 = 0;
+    for (int i = 0; i < 100; i++) { clk9 += 0.1; h9.tick(0.1, clk9, 2); const AlarmEvents e9 = h9.poll_events(); if (e9.plan) { fired9++; CHECK(e9.rule.off, "um 22:05 'aus'"); } }
+    CHECK(fired9 == 1, "'aus' um 22:05 genau einmal: %d", fired9);
     // Speichern und Bereinigen
     PlanEntry d; d.on = true; d.h = 5; d.m = 7; d.days = 31; d.bright = 25; d.anim = "gl: plasma, x";
     h.set_plan(3, d);
