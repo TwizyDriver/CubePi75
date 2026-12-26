@@ -345,14 +345,21 @@ static int run_bench(const std::vector<std::string> &names, pimap::Mode mode, in
   pimap::Place pl[6];
   const int np = pimap::make_places(mode, panel, pl);
   const int cw = pimap::geometry(mode).w;
-  printf("%-16s %10s %10s %10s   (Mittel ueber 300 Bilder, update/render/Kopieren in ms)\n", "Animation", "update", "render", "kopieren");
-  for (const auto &nm : names) {
-    auto a = make_anim(nm);
+  printf("%-16s %10s %10s %10s   (Mittel ueber 300 Bilder, bild: 800; update/render/Kopieren in ms)\n", "Animation", "update", "render", "kopieren");
+  for (const auto &nm0 : names) {
+   const bool is_bild = nm0 == "bild";
+   if (is_bild && cube::bild::store().count() == 0) printf("bild: keine eigenen Bilder im Ordner, Messung zeigt nur ein leeres Bild\n");
+   for (int mv = 0; mv < (is_bild ? cube::bild::kMvCount : 1); mv++) {
+    const std::string nm = is_bild ? std::string("bild/") + cube::bild::mv_name(mv) : nm0;
+    auto a = make_anim(nm0);
     if (!a) continue;
+    if (is_bild) a->update(16);   // erstes Update laedt das Bild und setzt dessen Effekt zurueck, erst danach erzwingen
+    if (is_bild) { if (auto *ba = dynamic_cast<cube::bild::BildAnim *>(a.get())) ba->force_motion(mv); }
     double u = 0, r = 0, o = 0;
     cube::Inputs in{};
     cube::MotionSim msim(3);
-    const int N = 300;
+    const int N = is_bild ? 800 : 300;   // bild: ein ganzer Ablauf (Staub 11 s) soll in die Messung fallen
+    double rmax = 0;
     for (int i = 0; i < N; i++) {
       msim.step(0.016f);
       for (int k = 0; k < 3; k++) in.down[k] = msim.down()[k];
@@ -370,9 +377,13 @@ static int run_bench(const std::vector<std::string> &names, pimap::Mode mode, in
       auto t3 = Clock::now();
       u += std::chrono::duration<double, std::milli>(t1 - t0).count();
       r += std::chrono::duration<double, std::milli>(t2 - t1).count();
+      rmax = std::max(rmax, std::chrono::duration<double, std::milli>(t2 - t1).count());
       o += std::chrono::duration<double, std::milli>(t3 - t2).count();
     }
-    printf("%-16s %10.3f %10.3f %10.3f\n", nm.c_str(), u / N, r / N, o / N);
+    printf("%-16s %10.3f %10.3f %10.3f", nm.c_str(), u / N, r / N, o / N);
+    if (is_bild) printf("   (render max %.2f)", rmax);
+    printf("\n");
+   }
   }
   return 0;
 }
@@ -486,7 +497,10 @@ int main(int argc, char **argv) {
 #else
   if (use_gl) { fprintf(stderr, "Dieses Programm wurde ohne OpenGL gebaut (make GL=1 und Pakete libegl-dev libgles-dev).\n"); return 2; }
 #endif
-  if (bench) return run_bench(names, mode, panel);
+  if (bench) {
+    cube::bild::store().set_dir(exe_dir() + "/bilder", exe_dir());   // fuer die Messung von "bild" (Bench lief bisher mit leerem Bildspeicher)
+    return run_bench(names, mode, panel);
+  }
 
   // Eintraege, die ausgewaehlt werden koennen: CPU-Animationen (Name) und OpenGL-Shader
   struct Entry { std::string label, name; bool gl; };

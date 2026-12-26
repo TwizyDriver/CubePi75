@@ -96,6 +96,7 @@ class BildAnim : public InputAnimation {
   bool uv_of(int face, int u, int v, float &ou, float &ov) const;
   int mode() const { return img_ ? img_->mode : -1; }
   int motion() const { return img_ ? img_->motion : 0; }
+  void force_motion(int mv) { motion_.set(mv, 777u); }   // nur fuer --bench: Effekt erzwingen, ohne die Bilddatei zu aendern
   const BildMotion &motion_state() const { return motion_; }
 
  private:
