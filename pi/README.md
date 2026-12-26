@@ -338,7 +338,7 @@ Schnittstelle (alle unter `/api/img/`): `list` (GET), `up` (POST, Query `name`, 
 
 ## 7d. Timer, Wecker und Sanduhr (seit 1.20)
 
-**Sanduhr (`sanduhr`):** klassische Sanduhr mit bunten Sandkoernern, auf allen sechs Flaechen aufrecht. Der Sand ist ein Zellautomat (Koerner fallen, rutschen schraeg ab, bilden unten einen Kegel; die Engstelle laesst nur so viele Koerner durch, wie die Zeit freigibt). Aussehen: *Bunt*, *Schichten* (Regenbogen) oder *Einfarbig* (Bernstein). Laeuft ein Timer als Sanduhr, rieselt der Sand genau so lange wie der Timer; sonst laeuft eine Vorfuehrung mit der eingestellten Dauer (5 bis 600 s in Webseite/App) und beginnt danach von vorn. Die Zahl der Koerner richtet sich nach der Dauer (120 bis 360).
+**Sanduhr (`sanduhr`):** klassische Sanduhr mit bunten Sandkoernern, auf allen sechs Flaechen aufrecht. Der Sand ist ein Zellautomat (Koerner fallen, rutschen schraeg ab, bilden unten einen Kegel; die Engstelle laesst nur so viele Koerner durch, wie die Zeit freigibt). Aussehen: *Bunt*, *Schichten* (Regenbogen) oder *Einfarbig* (Bernstein). Laeuft ein Timer als Sanduhr, rieselt der Sand genau so lange wie der Timer; sonst laeuft eine Vorfuehrung mit der eingestellten Dauer (5 bis 600 s in Webseite/App) und beginnt danach von vorn. Das Glas fuellt die ganze Flaeche (Trichter unten, runde Kolben oben, begrenzt von der Raute einer Flaeche); die Fuellung waechst mit der Dauer (45 bis 70 % der oberen Kolbenhaelfte).
 
 **Timer (`timer`):** grosse Restzeit `mm:ss` (ab einer Stunde `h:mm:ss`) mit Fortschrittsbalken (gruen, gelb, rot). Ohne Timer steht "TIMER" da (der automatische Wechsel ueberspringt die Anzeige dann).
 

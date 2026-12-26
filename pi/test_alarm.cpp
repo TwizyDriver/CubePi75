@@ -135,7 +135,7 @@ int main() {
     g.use_timer(&t); g.use_sand(&sc);
     g.update(16);
     const int n = g.grains();
-    CHECK(n >= 120 && n <= 360 && g.top() == n && g.bottom() == 0, "Sanduhr startet voll: %d Koerner", n);
+    CHECK(n >= 400 && n <= SandGlass::capacity() && g.top() == n && g.bottom() == 0, "Sanduhr startet voll: %d Koerner", n);
     // alle Koerner liegen im Glas
     int cnt = 0, outside = 0;
     for (int y = 0; y < SandGlass::kW; y++) for (int x = 0; x < SandGlass::kW; x++) if (g.cell(x, y)) { cnt++; if (!SandGlass::inside(x, y)) outside++; }

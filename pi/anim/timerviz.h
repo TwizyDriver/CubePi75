@@ -18,7 +18,7 @@ namespace cube {
 class SandGlass : public InputAnimation {
  public:
   static constexpr int kW = 96, kC = 48;      // Raster: 96 x 96 Zellen, Mitte (X,Y) = (0,0) liegt bei Zelle 48
-  static constexpr int kHalf = 28;            // Glas reicht von Y = -28 bis +28
+  static constexpr int kHalf = 34;            // Glas reicht von Y = -34 bis +34 (die Raute einer Flaeche ist +-44 gross)
   explicit SandGlass(const CubeLayout &layout, uint32_t seed = 1);
   const char *name() const override { return "Sanduhr"; }
   void update(uint32_t dt_ms) override;
@@ -35,6 +35,7 @@ class SandGlass : public InputAnimation {
   void use_sand(const SandCfg *s) { sand_override_ = s; }
   static bool inside(int gx, int gy);        // Zelle liegt im Glas
   static float half_width(float cy);         // halbe Breite des Glasraums bei Hoehe cy
+  static int capacity();                     // Zellen in einer Glashaelfte
   uint8_t cell(int gx, int gy) const { return g_[(size_t)gy * kW + gx]; }
 
  private:

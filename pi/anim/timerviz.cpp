@@ -23,7 +23,26 @@ void rgb_of(int col, int mode, const HuePalette &pal, int &r, int &g, int &b) {
 
 // ------------------------------------------------------------------- Sanduhr
 
-float SandGlass::half_width(float cy) { return 1.0f + 13.0f * std::fabs(cy) / (float)kHalf; }
+// Form: unten ein Trichter (45 Grad, damit der Sand sicher rutscht), oben rund, begrenzt von der Raute der Flaeche (|X|+|Y| < 44)
+float SandGlass::half_width(float cy) {
+  const float y = std::fabs(cy);
+  const float funnel = 1.0f + 0.95f * y;
+  const float diamond = 42.0f - y;
+  const float yc = 19.0f, rx = 19.0f, ry = 18.0f;
+  float bulb = 99.0f;
+  if (y > yc) {
+    const float t = (y - yc) / ry;
+    bulb = 1.0f + rx * std::sqrt(std::max(0.0f, 1.0f - t * t));
+  }
+  return std::min(funnel, std::min(diamond, bulb));
+}
+
+int SandGlass::capacity() {
+  int n = 0;
+  for (int gy = kC - kHalf; gy < kC; gy++)
+    for (int gx = 0; gx < kW; gx++) if (inside(gx, gy)) n++;
+  return n;
+}
 
 bool SandGlass::inside(int gx, int gy) {
   if (gx < 0 || gy < 0 || gx >= kW || gy >= kW) return false;
@@ -42,7 +61,7 @@ void SandGlass::restart(double total_s, int mode) {
   std::fill(g_.begin(), g_.end(), 0);
   total_ = std::max(1.0, total_s);
   mode_ = mode;
-  n_ = 120 + (int)std::min(240.0, total_ * 4.0);
+  n_ = (int)(capacity() * (0.45 + 0.25 * std::min(1.0, total_ / 120.0)));   // Fuellung: knapp die Haelfte bis zu Dreivierteln der oberen Kolbenhaelfte
   top_ = n_;
   passed_ = 0;
   elapsed_ = 0;
@@ -135,7 +154,7 @@ void SandGlass::render(Frame &f) {
       // Glas: Waende und Deckel
       const float wall = half_width(aY) + 1.3f;
       if (aY < gx + 0.6f && std::fabs(aX - wall) < 0.75f) { r = 90; g = 150; b = 190; }
-      else if (aY >= gx + 0.6f && aY < gx + 2.2f && aX < 15.4f && aX + aY < 44.5f) { r = 150; g = 120; b = 80; }
+      else if (aY >= gx + 0.6f && aY < gx + 2.2f && aX < half_width(gx - 0.5f) + 2.6f && aX + aY < 44.5f) { r = 150; g = 120; b = 80; }
       p[0] = clamp8i(r); p[1] = clamp8i(g); p[2] = clamp8i(b);
     });
   }
