@@ -199,7 +199,8 @@ button.del{color:var(--bad)}
 <div class="lab"><span>Kippen und Schütteln erkennen</span><span id="iv"></span></div>
 <div class="row"><button id="imub">…</button></div></div>
 <div class="card"><h3>Verbindung</h3>
-<a class="link" href="/wlan">WLAN des CubePi75 einrichten<small>Heimnetz wählen oder eigenen Hotspot nutzen</small></a></div>
+<a class="link" href="/wlan">WLAN des CubePi75 einrichten<small>Heimnetz wählen oder eigenen Hotspot nutzen</small></a>
+<a class="link" href="/controller">Controller koppeln<small>Bluetooth-Gamepad (z. B. 8BitDo) für die Spiele</small></a></div>
 <div class="card"><h3>Firmware und System</h3>
 <div class="sub" id="fwv">Version …</div>
 <a class="link" href="/firmware">Firmware aktualisieren, herunterfahren, neu starten<small>Zip-Datei der Pi-Software hochladen</small></a></div>

@@ -102,3 +102,8 @@ Die Pi-Software von CubePi75 lässt sich aus der App aktualisieren: Einstellunge
 CubePi75 baut die Software selbst und zeigt dabei die Prozentzahl und einen Balken auf allen Seiten. Die App zeigt denselben Fortschritt (Hochladen, Prüfen, Bauen, Einsetzen, Neustart). Beim Neustart ist CubePi75 etwa 10 bis 30 Sekunden nicht erreichbar, das ist normal. Am Ende zeigt das Start-Logo die neue Version („V1.1“). Bei einem Fehler bleibt oder kommt die alte Version zurück, die App zeigt dann die Fehlermeldung.
 
 Dasselbe geht im Browser unter `http://Cube75.local/firmware`. Die erste Version mit dieser Funktion muss einmal wie bisher von Hand auf den Pi (siehe Pi-README), danach geht alles über App oder Browser.
+
+## Controller für die Spiele (ab Version 1.22, braucht Firmware 1.30)
+- Die Spiele (Pac-Man, Schlange, Tron, Tetris, Pong, Würfeln, Zauberwürfel) werden nicht mehr durch Kippen gesteuert, sondern mit einem Bluetooth-Controller (z. B. 8BitDo SN30 Pro). Ohne Controller spielen sie von selbst.
+- Auf der Hauptseite gibt es die Karte „Controller (Bluetooth)“ mit dem Knopf „Controller koppeln“. Er öffnet die Seite des Würfels im Browser des Handys; dort wird gesucht, gekoppelt und live gezeigt, welche Tasten ankommen.
+- Der Lagesensor bleibt für alle anderen Animationen in Betrieb.

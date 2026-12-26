@@ -1,4 +1,5 @@
 #include "scenes.h"
+#include "pad.h"
 
 #include <algorithm>
 #include <cmath>
@@ -215,15 +216,8 @@ DiceRoll::DiceRoll(const CubeLayout &layout, uint32_t seed) {
   roll();
 }
 
-int DiceRoll::top_face() const {
-  int best = 0;
-  float bv = -2;
-  for (int fc = 0; fc < 6; fc++) {
-    const float d = up_[fc % 3] * (fc < 3 ? 1.0f : -1.0f);
-    if (d > bv + 1e-4f) { bv = d; best = fc; }
-  }
-  return best;
-}
+// Die goldene Gewinnerflaeche wird beim Auslaufen des Rollens ausgewuerfelt (kein Lagesensor mehr).
+int DiceRoll::top_face() const { return top_; }
 
 void DiceRoll::roll() {
   state_ = 1;
@@ -243,14 +237,14 @@ void DiceRoll::settle() {
   }
   state_ = 0;
   state_t_ = 0;
-  result_ = val_[top_face()];
+  top_ = (int)(rbits() % 6);
+  result_ = val_[top_];
 }
 
 void DiceRoll::update(uint32_t dt_ms) {
   float dt = dt_ms * 0.001f;
   if (dt > 0.1f) dt = 0.1f;
   t_ += dt;
-  update_up();
   if (state_ == 1) {
     state_t_ += dt;
     tumble_t_ += dt;
@@ -268,7 +262,7 @@ void DiceRoll::update(uint32_t dt_ms) {
     state_t_ += dt;
     auto_t_ -= dt;
     cool_ -= dt;
-    if (in_.shake > 0.55f && cool_ <= 0) roll();
+    if (in_.pad_on && (in_.pad_press & (kPadMain | kPadSide)) && cool_ <= 0) roll();   // Controller: A/B/X/Y wuerfelt
     else if (auto_t_ <= 0) roll();
   }
 }

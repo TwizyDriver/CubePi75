@@ -373,7 +373,7 @@ Der Wuerfel spricht die **native API von ESPHome** (unverschluesselt, TCP-Port 6
 Neun Animationen in `anim/scenes.*`, `anim/scenes2.*` und `anim/arcade.*` (Test `test_scenes.cpp`, Vorschaubilder mit `tools/gifgen`, Uhrzeit mit `GIF_CLOCK=<Stunde> GIF_CLKSPEED=0` festhalten):
 
 - **Kantenlauf (`kantenlauf`, Licht):** Fuenf Funken laufen mit Leuchtspur ueber die zwoelf Kanten, an jeder Ecke waehlen sie zufaellig eine der beiden anderen Kanten (nie zurueck) und lassen die Ecke aufblitzen. Die Flaechenraender leuchten schwach blau. Schuetteln macht sie schneller.
-- **Wuerfeln (`wuerfeln`, Spiele):** Jede Flaeche ist eine Wuerfelseite mit Augen, gegenueberliegende Seiten ergeben 7. Schuetteln (oder von selbst alle 14 s) laesst die Seiten 2,4 s lang durchlaufen, dann bleibt eine Augenzahl stehen. Die Seite, die laut Lagesensor oben liegt, leuchtet gold und gilt als Ergebnis. Ohne Sensor zaehlt die Simulation.
+- **Wuerfeln (`wuerfeln`, Spiele):** Jede Flaeche ist eine Wuerfelseite mit Augen, gegenueberliegende Seiten ergeben 7. Eine Taste am Controller (A/B/X/Y, seit 1.30; vorher Schuetteln) oder von selbst alle 14 s laesst die Seiten 2,4 s lang durchlaufen, dann bleibt eine Augenzahl stehen. Eine ausgewuerfelte Seite leuchtet gold und gilt als Ergebnis (der Lagesensor wird hier nicht mehr gebraucht).
 - **Tageshimmel (`tageshimmel`, Natur):** Himmel passend zur Uhrzeit der Anzeige (Sonnenaufgang 6:00, Untergang 18:00, keine echten Sonnenzeiten): Sonne und Mond wandern ueber den Wuerfel, Morgen- und Abendroete, nachts Sterne, tagsueber ziehende Wolken. Der Horizont liegt senkrecht zur Schwerkraft (Lagesensor); darunter liegt dunkles Wasser mit Spiegelung der Sonne. Die Wolken werden in 32 x 32 je Flaeche gerechnet, alles andere je Pixel (0,6 ms am PC, `--bench`).
 - **Wetterszene (`wetterszene`, Natur):** Wie Tageshimmel, aber mit der echten Wetterlage aus dem Internet (siehe Wetter): sonnig, wolkig, Regen (Striche), Schnee (Flocken, wiegen sich), Gewitter (Regen und Blitzlicht), Nebel. Ohne Wetterdaten zeigt sie die simulierte Lage.
 - **Kamin (`kamin`, Natur, seit 1.27):** Die Feuer-Simulation (`Fire`) mit niedrigeren Flammen, dunkleren Farben und einem Glutbett auf den unteren Flaechen, dessen Stellen unterschiedlich glimmen. Dazu steigen bis zu 14 Funken auf. Leichtes Flackern ueber alles.
@@ -381,6 +381,21 @@ Neun Animationen in `anim/scenes.*`, `anim/scenes2.*` und `anim/arcade.*` (Test 
 - **Fraktal (`fraktal`, Muster, seit 1.27):** Julia-Menge `z -> z^2 + c` auf der Kugel um den Wuerfel (stereografische Abbildung der Richtung vom Mittelpunkt, daher ohne Naht an Kanten und Ecken). `c` wandert auf dem Kreis mit Radius 0,7885 (Umlauf in rund 140 s), die Kugel dreht sich um die Raumdiagonale (rund 55 s je Umdrehung), die Farben laufen weiter. Gerechnet wird auf 32 x 32 je Flaeche alle 80 ms (48 Schritte), danach bilinear vergroessert.
 - **Tetris (`tetris`, Spiele, seit 1.28):** Jede der sechs Flaechen spielt ihr eigenes Spiel (10 x 16 Felder, Zelle 3 Pixel), aufrecht von aussen lesbar wie die Uhr. Ein Computerspieler bewertet alle Drehungen und Spalten (Gesamthoehe, Zeilen, Luecken, Unebenheit) und macht in 12 % der Zuege den zweitbesten Zug, damit ab und zu ein Spiel endet (rot blinken, dann von vorn). Volle Zeilen blinken weiss.
 - **Pong (`pong`, Spiele, seit 1.28):** Auch sechsmal, je Flaeche zwei Computerschlaeger mit unterschiedlichem Koennen (neu gewuerfelt bei jedem Aufschlag, deshalb gibt es Fehler). Der Ball wird bei jedem Treffer 5 % schneller (bis 62 Pixel/s), der Stand geht bis 9, dann beginnt er neu. Der Aufschlag geht zum Verlierer des letzten Punktes.
+
+## 7g. Bluetooth-Controller fuer alle Spiele (seit 1.30)
+
+Die Spiele (Pac-Man in allen drei Varianten, Schlange, Tron, Tetris, Pong, Wuerfeln, Zauberwuerfel) nutzen den Lagesensor **nicht mehr**; der bleibt fuer die uebrigen Animationen. Gesteuert wird mit einem Bluetooth-Controller (getestet ist nur der Kern mit simulierten Tasten, siehe `test_pad.cpp`; vorgesehen ist der 8BitDo SN30 Pro im D-Input-Modus). Ohne Controller spielen alle Spiele von selbst (Pac-Man mit Autopilot, Tetris/Pong mit Computerspielern, Tron und Schlange mit ihrer KI).
+
+**Koppeln:** Web-Seite `http://<Wuerfel>/controller` (Link "Controller koppeln" auf der Startseite). Controller in den Kopplungsmodus bringen (SN30 Pro: ausschalten, **Start + B** halten bis die LED blinkt, dann die **Pair**-Taste oben 3 s halten), auf der Seite "Suchen", dann beim Controller "Koppeln". Danach verbindet er sich beim Einschalten selbst. Die Seite zeigt live, ob ein Controller da ist und welche Tasten gedrueckt sind. Dahinter laeuft `cube-pad.sh` (bluetoothctl, braucht `bluez`); der Dienst `cube` liest die Tasten direkt aus `/dev/input/event*` (er laeuft mit `--led-no-drop-privs`, also als root). `--no-pad` schaltet das ab.
+
+**Tasten:**
+- Steuerkreuz oder linker Stick: Richtung (acht Richtungen, so wie die Flaeche aufrecht von aussen gelesen wird; "oben" ist oben auf der Flaeche).
+- **Start** naechste, **Select** vorherige Animation.
+- **A/B** (South/East) Haupttaste, **X/Y** (West/North) Zweittaste, **L/R** wechseln bei Tetris und Pong die Flaeche, die man spielt (gold markiert); die anderen fuenf spielen weiter selbst.
+- Pac-Man, Schlange, Tron: Richtung. Tron: Rad 0 ist der Spieler (blinkt), die anderen drei fahren selbst.
+- Tetris: links/rechts schieben (gehalten wiederholt es), unten schneller, A/B oder oben drehen, X/Y sofort fallen. Pong: oben/unten bewegt den rechten Schlaeger. Wuerfeln und Zauberwuerfel: beliebige Haupt-/Zweittaste.
+
+Hinweis: Bluetooth und WLAN teilen sich beim Pi 3B+ denselben Funkchip. Beim Koppeln (Suche) kann die WLAN-Verbindung kurz haken; im Betrieb stoert ein verbundener Controller das WLAN nur wenig.
 
 ## 8. Echte Auffrischrate messen
 `--led-show-refresh` gibt bei jedem Durchlauf Text aus und **bremst dabei selbst** (ueber SSH deutlich): die angezeigten Hz stimmen dann nicht mit dem Betrieb ueberein. Besser:

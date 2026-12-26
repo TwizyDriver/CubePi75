@@ -41,6 +41,11 @@ struct Inputs {
   int tom_rain = -1;
   // Datum (Ortszeit); Wochentag 0 = Montag .. 6 = Sonntag
   int date_y = 2026, date_m = 12, date_d = 26, date_wd = 5;
+  // Controller (anim/pad.h), nur mit pad_on. Richtung: pad_dx -1 links / +1 rechts, pad_dy -1 oben / +1 unten, auch schraeg (beide ungleich 0).
+  // pad_held = gehaltene Tasten und EINE Richtung (PadBtn), pad_press = seit dem letzten Bild neu gedrueckte Tasten und Richtungen.
+  bool pad_on = false;
+  int pad_dx = 0, pad_dy = 0;
+  uint32_t pad_held = 0, pad_press = 0;
   float gauge[4] = {0.5f, 0.5f, 0.5f, 0.5f};  // vier frei belegbare Messwerte, auf 0..1 normiert (Messwerte-Anzeige)
   // Sportanzeige (SportSim, spaeter evtl. Home Assistant): state 0 vor dem Spiel, 1 laeuft, 2 Pause, 3 Ende
   int sport_state = 1;

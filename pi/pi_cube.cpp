@@ -47,6 +47,7 @@
 #include "pi_test.h"
 #include "pi_audio.h"
 #include "pi_web.h"
+#include "pi_pad.h"
 #include "haapi.h"
 #include "registry.h"
 #include "startlogo.h"
@@ -423,7 +424,7 @@ int main(int argc, char **argv) {
   int audio_port = 0, audio_delay_ms = 0;  // --audio-udp, --audio-delay
   std::string fw_file = "/run/cube/fw_status";  // --fw-status: Zustand des Firmware-Updates (leer = ohne)
   std::string net_file;  // --net-status
-  bool imu_on = false, imu_cal_mode = false, imu_test_mode = false, imu_gl = false;
+  bool no_pad = false, imu_on = false, imu_cal_mode = false, imu_test_mode = false, imu_gl = false;
   bool imu_debug = false;
   float imu_gl_tau = 0.8f;  // Glaettung der Lage fuer die Shader (Zeitkonstante in s)
   int imu_bus = 0, imu_addr = 0x68;
@@ -460,6 +461,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(a, "--pace")) pace = true;
     else if (!strcmp(a, "--copy-threads")) copy_threads = std::min(4, std::max(1, atoi(need(a))));
     else if (!strcmp(a, "--no-sim")) no_sim = true;
+    else if (!strcmp(a, "--no-pad")) no_pad = true;
     else if (!strcmp(a, "--imu")) imu_on = true;
     else if (!strcmp(a, "--imu-calibrate")) imu_cal_mode = true;
     else if (!strcmp(a, "--imu-test")) imu_test_mode = true;
@@ -622,6 +624,10 @@ int main(int argc, char **argv) {
       char cwd[1024];
       if (getcwd(cwd, sizeof cwd)) web.set_fw(fw_file, std::string(cwd) + "/cube-update.sh", "/var/tmp/cube-fw");
     }
+    {
+      char cwd2[1024];
+      if (getcwd(cwd2, sizeof cwd2)) web.set_pad(std::string(cwd2) + "/cube-pad.sh", net_file.empty() ? "" : (net_file.find('/') == std::string::npos ? "." : net_file.substr(0, net_file.rfind('/'))));  // Seite /controller
+    }
     web.set_power("/bin/systemctl", "poweroff", "reboot");   // Knoepfe "Herunterfahren"/"Neustart" auf /firmware (der Dienst laeuft als root)
     if (!web.start(web_port, labels, err)) { fprintf(stderr, "Webserver: %s\n", err.c_str()); return 1; }
     const std::string ip = piweb::local_ip();
@@ -652,6 +658,14 @@ int main(int argc, char **argv) {
       }
     }
   }
+
+  // Controller (Bluetooth/USB-Gamepad): Leser-Thread, findet auch spaeter verbundene Geraete (Spiele und Navigation mit Start/Select)
+  std::unique_ptr<pad::Reader> pad_reader;
+  if (!no_pad && !test_on) {
+    pad_reader.reset(new pad::Reader);
+    pad_reader->start();
+  }
+  int pad_frame = 0;
 
   // IMU vor der Matrix oeffnen (die Bibliothek gibt gleich die Root-Rechte ab, das offene Geraet bleibt benutzbar)
   std::unique_ptr<imu::Reader> imu_reader;
@@ -1000,6 +1014,27 @@ int main(int argc, char **argv) {
         for (int k = 0; k < 3; k++) in.down[k] = motion.down()[k];
         in.shake = motion.shake();
       }
+    }
+
+    // Controller: Tasten und Richtung in die Eingaben; Start = naechste, Select = vorige Animation
+    in.pad_on = false; in.pad_dx = in.pad_dy = 0; in.pad_held = in.pad_press = 0;
+    if (pad_reader) {
+      const pad::Snapshot ps = pad_reader->snapshot();
+      in.pad_on = ps.on;
+      in.pad_dx = ps.dx; in.pad_dy = ps.dy;
+      in.pad_held = ps.held; in.pad_press = ps.press;
+      if (web.running() && (++pad_frame & 3) == 0) web.set_pad_live(ps.on, ps.name, ps.held, ps.last_code);
+      if (ps.press & (cube::kPadStart | cube::kPadSelect) && !logo_phase && !intro && !fw_mode && !entries.empty()) {
+        if (plan_blank) { plan_blank = false; cube::alarm_hub().set_blank(false); }
+        if (ps.press & cube::kPadStart) select(next_entry(cur)); else select(cur + entries.size() - 1);
+        in.pad_press &= ~(uint32_t)(cube::kPadStart | cube::kPadSelect);
+      }
+    }
+    // Spiele reagieren nur auf den Controller, nicht auf Kippen und Schuetteln (der Lagesensor gehoert den uebrigen Animationen)
+    if (!cur_gl && !logo_phase && !intro && !fw_mode && cur < entries.size() && cube::is_game_name(entries[cur].name)) {
+      for (int k = 0; k < 3; k++) in.down[k] = kRestDown[k];
+      in.shake = 0.0f;
+      in.has_acc = false;
     }
 
     in.clock_s = local_clock_s();  // Systemzeit fuer die Uhr-Animationen

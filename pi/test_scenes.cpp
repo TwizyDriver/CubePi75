@@ -5,6 +5,7 @@
 #include <set>
 
 #include "anim.h"
+#include "pad.h"
 #include "pi_layout.h"
 #include "scenes.h"
 #include "scenes2.h"
@@ -96,18 +97,23 @@ int main() {
     CHECK(range, "Augenzahl ausserhalb 1..6");
     CHECK(res_ok, "Ergebnis passt nicht zur obersten Flaeche");
     CHECK(seen.size() == 6, "nicht alle Augenzahlen gewuerfelt (%d)", (int)seen.size());
-    // Kippen: oben ist +z (Flaeche 2)
-    in.down[0] = 0; in.down[1] = 0; in.down[2] = -1;
-    d.set_inputs(in);
-    d.update(16);
-    CHECK(d.top_face() == 2, "oben falsch erkannt (%d)", d.top_face());
-    // Schuetteln loest Rollen aus (nach Abkuehlzeit)
+    // Ohne Lagesensor: Schuetteln und Kippen aendern nichts
     for (int i = 0; i < 200; i++) d.update(16);
-    in.shake = 1.0f;
+    in.shake = 1.0f; in.down[0] = 0; in.down[1] = 0; in.down[2] = -1;
     d.set_inputs(in);
     d.update(16);
-    CHECK(d.state() == 1, "Schuetteln rollt nicht");
+    CHECK(d.state() == 0, "Schuetteln darf nicht mehr rollen");
     in.shake = 0;
+    // Controller: Haupttaste wuerfelt (nach Abkuehlzeit), Steuerkreuz allein nicht
+    in.pad_on = true; in.pad_held = kPadLeft; in.pad_press = kPadLeft;
+    d.set_inputs(in);
+    d.update(16);
+    CHECK(d.state() == 0, "Steuerkreuz darf nicht wuerfeln");
+    in.pad_held = 0; in.pad_press = kPadSouth;
+    d.set_inputs(in);
+    d.update(16);
+    CHECK(d.state() == 1, "Haupttaste rollt nicht");
+    in.pad_on = false; in.pad_press = 0;
     d.set_inputs(in);
     // Selbstrollen nach der Wartezeit
     for (int i = 0; i < 400 && d.state() == 1; i++) d.update(16);
@@ -117,6 +123,81 @@ int main() {
     CHECK(rolled >= 2, "kein automatisches Rollen (%d)", rolled);
     d.render(f);
     CHECK(mean_lum(f) > 8, "Wuerfel zu dunkel");
+  }
+  // --- Tetris/Pong mit Controller: eine Flaeche gehoert dem Spieler
+  {
+    const CubeLayout &L = pi_layout::blocks;
+    Tetris t(L, 7);
+    Inputs in;
+    in.pad_on = true;
+    t.set_inputs(in);
+    t.update(16);
+    CHECK(t.human_face() == 0, "Spielerflaeche startet nicht bei 0");
+    in.pad_press = kPadR; t.set_inputs(in); t.update(16); in.pad_press = 0;
+    CHECK(t.human_face() == 1, "R schaltet nicht weiter");
+    in.pad_press = kPadL; t.set_inputs(in); t.update(16); in.pad_press = 0;
+    in.pad_press = kPadL; t.set_inputs(in); t.update(16); in.pad_press = 0;
+    CHECK(t.human_face() == 5, "L schaltet nicht zurueck");
+    in.pad_press = kPadR; t.set_inputs(in); t.update(16); in.pad_press = 0;
+    CHECK(t.human_face() == 0, "Flaeche 0 erwartet");
+    // Stein erscheint, Links/Rechts schieben, Drehen, Sofort-Fall
+    t.set_inputs(in);
+    for (int i = 0; i < 5; i++) t.update(16);
+    Tetris::Game &g = t.g_[0];
+    CHECK(g.active, "Spielerstein fehlt");
+    const int x0 = g.px, r0 = g.rot;
+    in.pad_press = kPadLeft; in.pad_held = kPadLeft; t.set_inputs(in); t.update(16);
+    in.pad_press = 0; in.pad_held = 0; t.set_inputs(in);
+    CHECK(g.px == x0 - 1, "Links schiebt nicht (%d -> %d)", x0, g.px);
+    in.pad_press = kPadRight; in.pad_held = kPadRight; t.set_inputs(in); t.update(16);
+    in.pad_press = 0; in.pad_held = 0; t.set_inputs(in);
+    CHECK(g.px == x0, "Rechts schiebt nicht");
+    if (g.type != 3) {   // der Quadratstein dreht sich optisch nicht, die Zahl aendert sich aber trotzdem
+      in.pad_press = kPadSouth; t.set_inputs(in); t.update(16); in.pad_press = 0; t.set_inputs(in);
+      CHECK(g.rot == ((r0 + 1) & 3), "Haupttaste dreht nicht");
+    }
+    const int pieces = g.pieces;
+    in.pad_press = kPadWest; t.set_inputs(in); t.update(16); in.pad_press = 0; t.set_inputs(in);
+    CHECK(!g.active || g.pieces == pieces, "Sofort-Fall setzt den Stein nicht");
+    int filled = 0;
+    for (int y = 0; y < Tetris::kRows; y++) for (int x = 0; x < Tetris::kCols; x++) filled += g.b[y][x] != 0;
+    CHECK(filled >= 4, "Stein nach Sofort-Fall nicht im Feld (%d)", filled);
+    // ohne Eingabe faellt der Spielerstein langsam von selbst und bleibt gueltig; 40 s lang
+    bool fit = true;
+    for (int i = 0; i < 60 * 40; i++) {
+      t.update(16);
+      if (g.active && g.state == 0 && !Tetris::fits(g.b, g.type, g.rot, g.px, g.py)) fit = false;
+    }
+    CHECK(fit, "Spielerstein steckt in der Wand");
+    // Controller weg: Computer uebernimmt die Flaeche wieder
+    in.pad_on = false; t.set_inputs(in);
+    const int lines0 = t.total_lines();
+    for (int i = 0; i < 60 * 60; i++) t.update(16);
+    CHECK(t.total_lines() > lines0, "Computer spielt nach Controller-Abzug nicht weiter");
+    Frame f;
+    in.pad_on = true; t.set_inputs(in); t.update(16); t.render(f);
+    CHECK(mean_lum(f) > 3, "Tetris mit Controller zu dunkel");
+
+    Pong p(L, 7);
+    in = Inputs();
+    in.pad_on = true; in.pad_dy = 1;
+    p.set_inputs(p.human_face() == 0 ? in : in);
+    for (int i = 0; i < 60; i++) p.update(16);
+    CHECK(p.g_[0].pr > Pong::kHalfH - Pong::kPadHalf - 0.5f, "Pong: Schlaeger folgt 'unten' nicht (%.1f)", p.g_[0].pr);
+    in.pad_dy = -1; p.set_inputs(in);
+    for (int i = 0; i < 80; i++) p.update(16);
+    CHECK(p.g_[0].pr < -Pong::kHalfH + Pong::kPadHalf + 0.5f, "Pong: Schlaeger folgt 'oben' nicht (%.1f)", p.g_[0].pr);
+    in.pad_dy = 0; in.pad_press = kPadR; p.set_inputs(in); p.update(16);
+    CHECK(p.human_face() == 1, "Pong: R wechselt Flaeche nicht");
+    in.pad_press = 0; p.set_inputs(in);
+    bool ok = true;
+    for (int i = 0; i < 60 * 60; i++) {
+      p.update(16);
+      for (const Pong::Game &g2 : p.g_) if (std::fabs(g2.by) > Pong::kHalfH + 0.01f || std::fabs(g2.pr) > Pong::kHalfH) ok = false;
+    }
+    CHECK(ok, "Pong mit Controller: Werte ausserhalb");
+    p.render(f);
+    CHECK(mean_lum(f) > 3, "Pong mit Controller zu dunkel");
   }
   // --- Himmel
   {

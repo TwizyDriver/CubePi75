@@ -1,4 +1,5 @@
 #include "toys.h"
+#include "pad.h"
 
 #include <algorithm>
 #include <cmath>
@@ -499,10 +500,15 @@ void Snake::step_move(float dist) {
   float tw[3];
   SkinGeo::tangent(want, face_, tw);
   SkinGeo::normalize(tw);
-  float tg[3];
-  SkinGeo::tangent(in_.down, face_, tg);
-  for (int i = 0; i < 3; i++) want[i] = tw[i] + 0.4f * tg[i];
-  if (apple_face_ != face_ && apple_face_ % 3 == face_ % 3) {
+  float pw[3];
+  const bool human = in_.pad_on;
+  if (human) {  // Spieler: Controller-Richtung (ohne Richtung geradeaus), der Apfel zieht nicht
+    if (pad_heading(face_, in_.pad_dx, in_.pad_dy, pw)) for (int i = 0; i < 3; i++) want[i] = pw[i];
+    else for (int i = 0; i < 3; i++) want[i] = h_[i];
+  } else {
+    for (int i = 0; i < 3; i++) want[i] = tw[i];
+  }
+  if (!human && apple_face_ != face_ && apple_face_ % 3 == face_ % 3) {
     // Apfel auf der Gegenseite: der gerade Weg ist unbestimmt, daher ueber eine feste Seitenkante (via_) gehen
     int ax = (face_ + 1 + via_ / 2) % 3 == face_ % 3 ? (face_ + 2) % 3 : (face_ + 1 + via_ / 2) % 3;
     if (ax == face_ % 3) ax = (ax + 1) % 3;

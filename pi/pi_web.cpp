@@ -19,6 +19,7 @@
 #include <thread>
 
 #include "web_page.h"
+#include "pad_page.h"
 #include "wifi_page.h"
 #include "web_logo.h"
 #include "bild.h"
@@ -194,6 +195,84 @@ std::string Server::wlan_post(const std::string &body) {
   const ssize_t w = write(fd, text.data(), text.size());
   close(fd);
   if (w != (ssize_t)text.size() || rename(tmp.c_str(), path.c_str()) != 0) return fail("Auftrag konnte nicht abgelegt werden");
+  return "{\"ok\":true}";
+}
+
+// ------------------------------------------------------------------- Controller koppeln (cube-pad.sh)
+
+namespace {
+bool valid_mac(const std::string &m) {
+  if (m.size() != 17) return false;
+  for (size_t i = 0; i < 17; i++) {
+    if (i % 3 == 2) { if (m[i] != ':') return false; }
+    else if (!isxdigit((unsigned char)m[i])) return false;
+  }
+  return true;
+}
+}  // namespace
+
+std::string Server::pad_json() {
+  const std::string dir = pad_dir_.empty() ? "/run/cube" : pad_dir_;
+  bool on;
+  std::string name;
+  uint32_t held, last;
+  {
+    std::lock_guard<std::mutex> g(pad_mu_);
+    on = pad_on_; name = pad_name_; held = pad_held_; last = pad_last_;
+  }
+  const std::string res = read_line_file(dir + "/pad_result");
+  struct stat sb {};
+  const bool fresh = stat((dir + "/pad_result").c_str(), &sb) == 0 && time(nullptr) - sb.st_mtime < 45;
+  const bool busy = fresh && res.rfind("bezig", 0) == 0;
+  std::string j = std::string("{\"on\":") + (on ? "true" : "false") + ",\"name\":\"" + cube::json_escape(name.c_str()) + "\",\"held\":" + std::to_string(held) + ",\"last\":" + std::to_string(last);
+  j += std::string(",\"setup\":") + (pad_script_.empty() ? "false" : "true");
+  j += ",\"busy\":" + std::string(busy ? "true" : "false");
+  j += ",\"result\":\"" + cube::json_escape(res.c_str()) + "\",\"devices\":[";
+  bool first = true;
+  for (const auto &l : read_lines_file(dir + "/pad_list", 60)) {
+    std::vector<std::string> f;
+    size_t p = 0;
+    for (;;) { const size_t q = l.find('\t', p); f.push_back(l.substr(p, q == std::string::npos ? std::string::npos : q - p)); if (q == std::string::npos) break; p = q + 1; }
+    if (f.size() < 5 || !valid_mac(f[0])) continue;
+    if (!first) j += ",";
+    first = false;
+    j += "{\"mac\":\"" + f[0] + "\",\"name\":\"" + cube::json_escape(f[1].c_str()) + "\",\"paired\":" + (f[2] == "1" ? "true" : "false") + ",\"connected\":" + (f[3] == "1" ? "true" : "false") + ",\"pad\":" + (f[4] == "1" ? "true" : "false") + "}";
+  }
+  j += "]}";
+  return j;
+}
+
+std::string Server::pad_post(const std::string &body) {
+  auto fail = [](const char *m) { return std::string("{\"ok\":false,\"error\":\"") + m + "\"}"; };
+  if (pad_script_.empty() || access(pad_script_.c_str(), R_OK) != 0) return fail("cube-pad.sh fehlt");
+  std::string act, mac;
+  form_get(body, "act", act);
+  form_get(body, "mac", mac);
+  if (act != "scan" && act != "pair" && act != "connect" && act != "forget" && act != "list") return fail("unbekannter Auftrag");
+  if (act != "scan" && act != "list" && !valid_mac(mac)) return fail("ungueltige Adresse");
+  const std::string dir = pad_dir_.empty() ? "/run/cube" : pad_dir_;
+  mkdir(dir.c_str(), 0755);
+  {  // sofort anzeigen, dass es losgeht (das Skript schreibt danach selbst)
+    const std::string path = dir + "/pad_result", tmp = path + ".tmp";
+    const std::string txt = std::string("bezig ") + (act == "scan" ? "Suche startet ..." : "Auftrag laeuft ...") + "\n";
+    const int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) { const ssize_t w = write(fd, txt.data(), txt.size()); close(fd); if (w == (ssize_t)txt.size()) rename(tmp.c_str(), path.c_str()); }
+  }
+  const pid_t pid = fork();
+  if (pid < 0) return fail("Prozess konnte nicht gestartet werden");
+  if (pid == 0) {
+    const int dn = open("/dev/null", O_RDWR);
+    if (dn >= 0) { dup2(dn, 0); dup2(dn, 1); dup2(dn, 2); }
+    const std::string env = "--setenv=CUBE_PAD_DIR=" + dir;
+    if (act == "scan" || act == "list")
+      execlp("systemd-run", "systemd-run", "--unit=cube-pad", "--collect", "--no-block", "--quiet", env.c_str(), "/bin/bash", pad_script_.c_str(), act.c_str(), (char *)nullptr);
+    else
+      execlp("systemd-run", "systemd-run", "--unit=cube-pad", "--collect", "--no-block", "--quiet", env.c_str(), "/bin/bash", pad_script_.c_str(), act.c_str(), mac.c_str(), (char *)nullptr);
+    _exit(127);
+  }
+  int wst = 0;
+  waitpid(pid, &wst, 0);
+  if (!WIFEXITED(wst) || WEXITSTATUS(wst) != 0) return fail("Es laeuft noch ein Auftrag, bitte kurz warten");
   return "{\"ok\":true}";
 }
 
@@ -511,6 +590,12 @@ void Server::handle(int cfd) {
     send_all(cfd, reply("200 OK", kJson, state_body()));
   } else if (r.path == "/wlan" && r.method == "GET") {
     send_all(cfd, reply("200 OK", "text/html; charset=utf-8", kWifiPage));
+  } else if (r.path == "/controller" && r.method == "GET") {
+    send_all(cfd, reply("200 OK", "text/html; charset=utf-8", kPadPage));
+  } else if (r.path == "/api/pad" && r.method == "GET") {
+    send_all(cfd, reply("200 OK", kJson, pad_json()));
+  } else if (r.path == "/api/pad" && r.method == "POST") {
+    send_all(cfd, reply("200 OK", kJson, pad_post(body)));
   } else if (r.path == "/firmware" && r.method == "GET") {
     send_all(cfd, reply("200 OK", "text/html; charset=utf-8", kFwPage));
   } else if (r.path == "/api/fw" && r.method == "GET") {

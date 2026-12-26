@@ -1,4 +1,5 @@
 #include "games.h"
+#include "pad.h"
 
 #include <algorithm>
 #include <cmath>
@@ -101,26 +102,33 @@ int Tron::free_run(const float p0[3], const float h0[3], int face0, int max_step
 }
 
 void Tron::tick() {
-  for (Cyc &c : c_) {
+  for (int ci = 0; ci < kCycles; ci++) {
+    Cyc &c = c_[ci];
     if (!c.alive) continue;
-    int straight = free_run(c.p, c.h, c.face, 12);
-    if (straight == 0 || (straight < 4 && rnd() < 0.5f) || rnd() < 0.03f) {
-      float hl[3] = {c.h[0], c.h[1], c.h[2]}, hr[3] = {c.h[0], c.h[1], c.h[2]};
-      turn90(hl, c.face, -1);
-      turn90(hr, c.face, +1);
-      int fl = free_run(c.p, hl, c.face, 12), fr = free_run(c.p, hr, c.face, 12);
-      if (straight == 0 && fl == 0 && fr == 0) {  // eingesperrt: Explosion
-        c.alive = false;
-        int nb[4];
-        skin_.neighbors4(c.cell, nb);
-        tf_.deposit(c.cell, 255, c.hue);
-        for (int k = 0; k < 4; k++) tf_.deposit(nb[k], 255, c.hue);
-        continue;
-      }
-      bool take_left = fl > fr || (fl == fr && rnd() < 0.5f);
-      if (straight == 0 || std::max(fl, fr) > straight + 2 || rnd() < 0.5f) {
-        const float *nh = take_left ? hl : hr;
-        if ((take_left ? fl : fr) > 0 || straight == 0) { for (int i = 0; i < 3; i++) c.h[i] = nh[i]; }
+    if (ci == 0 && in_.pad_on) {  // Fahrer 0 gehoert dem Spieler: Controller-Richtung (rueckwaerts geht nicht), kein Ausweichen von selbst
+      float nh[3];
+      if ((in_.pad_dx || in_.pad_dy) && pad_grid_dir(c.face, in_.pad_dx, in_.pad_dy, c.h, nh))
+        for (int i = 0; i < 3; i++) c.h[i] = nh[i];
+    } else {
+      int straight = free_run(c.p, c.h, c.face, 12);
+      if (straight == 0 || (straight < 4 && rnd() < 0.5f) || rnd() < 0.03f) {
+        float hl[3] = {c.h[0], c.h[1], c.h[2]}, hr[3] = {c.h[0], c.h[1], c.h[2]};
+        turn90(hl, c.face, -1);
+        turn90(hr, c.face, +1);
+        int fl = free_run(c.p, hl, c.face, 12), fr = free_run(c.p, hr, c.face, 12);
+        if (straight == 0 && fl == 0 && fr == 0) {  // eingesperrt: Explosion
+          c.alive = false;
+          int nb[4];
+          skin_.neighbors4(c.cell, nb);
+          tf_.deposit(c.cell, 255, c.hue);
+          for (int k = 0; k < 4; k++) tf_.deposit(nb[k], 255, c.hue);
+          continue;
+        }
+        bool take_left = fl > fr || (fl == fr && rnd() < 0.5f);
+        if (straight == 0 || std::max(fl, fr) > straight + 2 || rnd() < 0.5f) {
+          const float *nh = take_left ? hl : hr;
+          if ((take_left ? fl : fr) > 0 || straight == 0) { for (int i = 0; i < 3; i++) c.h[i] = nh[i]; }
+        }
       }
     }
     step_cell(skin_, c.p, c.h, c.face);
@@ -170,8 +178,10 @@ void Tron::render(Frame &f) {
     });
   }
   if (!fading_)
-    for (const Cyc &c : c_) {  // Koepfe weiss
+    for (int ci = 0; ci < kCycles; ci++) {  // Koepfe weiss; der Kopf des Spielers blinkt
+      const Cyc &c = c_[ci];
       if (!c.alive) continue;
+      if (ci == 0 && in_.pad_on && ((int)(round_t_ * 6.0f) & 1)) continue;
       int fc = c.cell >> 12, v = (c.cell >> 6) & 63, u = c.cell & 63;
       uint8_t *p = out + pm_[fc].base + u * pm_[fc].du + v * pm_[fc].dv;
       p[0] = p[1] = p[2] = 255;

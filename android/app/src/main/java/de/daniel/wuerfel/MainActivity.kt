@@ -143,6 +143,7 @@ class MainActivity : Activity() {
     private var liveTouch = false
     private lateinit var alarmView: View
     private lateinit var alarmCard: LinearLayout
+    private lateinit var padCard: LinearLayout
     private lateinit var alarmSummary: TextView
     private lateinit var ringBar: LinearLayout
     private lateinit var ringText: TextView
@@ -615,6 +616,10 @@ class MainActivity : Activity() {
         alarmCard = card(label("Timer, Wecker und Nachtruhe", 16f, textCol, true), alarmSummary)
         alarmCard.addView(row(button("Öffnen  ›") { showAlarm(true) }), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         alarmCard.visibility = View.GONE
+        padCard = card(label("Controller (Bluetooth)", 16f, textCol, true),
+            label("Für die Spiele (Pac-Man, Schlange, Tron, Tetris, Pong, Würfeln, Zauberwürfel). Ohne Controller spielen sie von selbst. Koppeln geht auf der Web-Seite des Würfels.", 13f, dim))
+        padCard.addView(row(button("Controller koppeln  ›") { openPadPage() }), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        padCard.visibility = View.GONE
         ringText = label("", 16f, Color.WHITE, true)
         ringBar = card(ringText)
         ringBar.background = rounded(Color.rgb(138, 47, 0), 16)
@@ -662,6 +667,7 @@ class MainActivity : Activity() {
             addView(imgCard)
             addView(liveCard)
             addView(alarmCard)
+            addView(padCard)
             addView(label("Animationen", 18f, textCol, true), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6); bottomMargin = dp(8) })
             addView(filterEdit, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(10) })
             addView(chipScroll, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
@@ -1212,6 +1218,14 @@ class MainActivity : Activity() {
             }.apply { background = rounded(accent, 12) }, lp(8))
         }
         updCard.visibility = if (any) View.VISIBLE else View.GONE
+    }
+
+    /** Die Kopplungsseite des Würfels (Seite /controller) im Browser des Handys öffnen. */
+    private fun openPadPage() {
+        val h = host
+        if (h == null) { Toast.makeText(this, "CubePi75 nicht verbunden", Toast.LENGTH_SHORT).show(); return }
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://$h/controller"))) }
+        catch (e: Exception) { Toast.makeText(this, "Kein Browser zum Öffnen gefunden", Toast.LENGTH_LONG).show() }
     }
 
     private fun confirmGhFirmware() {
@@ -2779,6 +2793,7 @@ class MainActivity : Activity() {
         val sand = js.optJSONObject("sand")
         alJson = js
         alarmCard.visibility = View.VISIBLE
+        padCard.visibility = View.VISIBLE
         if (r.optBoolean("on")) {
             ringBar.visibility = View.VISIBLE
             ringText.text = if (r.optInt("kind") == 1) "Timer abgelaufen" else "Wecker ${pad2(r.optInt("h"))}:${pad2(r.optInt("m"))}"

@@ -1,4 +1,5 @@
 #include "pacman.h"
+#include "pad.h"
 
 #include <algorithm>
 #include <cmath>
@@ -45,6 +46,7 @@ Pacman::Pacman(const CubeLayout &layout, uint32_t seed, int face_mask) {
   make_panel_maps(layout, pm_);
   pel_.assign(SkinGeo::CELLS, 0);
   pac_dist_.assign(SkinGeo::CELLS, -1);
+  pel_dist_.assign(SkinGeo::CELLS, -1);
   home_dist_.assign(SkinGeo::CELLS, -1);
   queue_.assign(SkinGeo::CELLS, 0);
   allowed_.assign(SkinGeo::CELLS, 0);
@@ -148,16 +150,64 @@ Pacman::Ent Pacman::step_from(const Ent &e, const float h[3]) const {
   return t;
 }
 
+// Spielt Pac-Man ohne Controller selbst: geht zur naechsten Pille (Breitensuche von allen Pillen aus) und weicht jagenden Geistern aus,
+// jagt blaue Geister, solange die Kraftpille wirkt. Liefert die Richtung (Achsenvektor in der Flaechenebene).
+bool Pacman::autopilot(float out[3]) {
+  if (pellets_left_ <= 0) return false;
+  std::fill(pel_dist_.begin(), pel_dist_.end(), (int16_t)-1);
+  size_t head = 0, tail = 0;
+  for (uint16_t c : pel_list_)
+    if (pel_[c]) { pel_dist_[c] = 0; queue_[tail++] = c; }
+  while (head < tail) {
+    const int c = queue_[head++];
+    int nb[4];
+    skin_.neighbors4(c, nb);
+    for (int k = 0; k < 4; k++)
+      if (pel_dist_[nb[k]] < 0 && allowed_[nb[k]]) {
+        pel_dist_[nb[k]] = (int16_t)(pel_dist_[c] + 1);
+        queue_[tail++] = (uint16_t)nb[k];
+      }
+  }
+  float c[4][3];
+  for (int i = 0; i < 3; i++) c[0][i] = pac_.h[i];
+  turn90(pac_.h, pac_.face, -1, c[1]);
+  turn90(pac_.h, pac_.face, +1, c[2]);
+  for (int i = 0; i < 3; i++) c[3][i] = -pac_.h[i];
+  int best = -1;
+  float bs = 1e9f;
+  for (int i = 0; i < 4; i++) {
+    const Ent nx = step_from(pac_, c[i]);
+    if (!allowed_[nx.cell]) continue;
+    float sc = pel_dist_[nx.cell] < 0 ? 999.0f : (float)pel_dist_[nx.cell];
+    if (i == 3) sc += 2.5f;   // nicht hin und her laufen
+    for (const Ghost &g : ghost_) {
+      if (g.mode == House || g.mode == Eyes) continue;
+      const int gd = pac_dist_[g.e.cell];
+      if (gd < 0 || gd > 14) continue;
+      float d[3] = {g.e.p[0] - pac_.p[0], g.e.p[1] - pac_.p[1], g.e.p[2] - pac_.p[2]};
+      const float l = std::sqrt(dot3(d, d));
+      if (l < 1e-6f) continue;
+      const float toward = dot3(c[i], d) / l;
+      if (g.mode == Hunt && gd < 12 && toward > 0.3f) sc += (12.0f - (float)gd) * toward * 3.0f;
+      else if (g.mode == Scared && scared_t_ > 2.0f && gd < 10) sc -= (10.0f - (float)gd) * toward * 1.5f;
+    }
+    if (sc < bs) { bs = sc; best = i; }
+  }
+  if (best < 0) return false;
+  for (int i = 0; i < 3; i++) out[i] = c[best][i];
+  return true;
+}
+
 void Pacman::pac_tick() {
-  // Gefaelle auf der aktuellen Flaeche (Schwerkraft ohne Anteil senkrecht zur Flaeche)
+  // Richtung: Controller (nur solange eine Richtung gehalten wird) oder, ohne Controller, der Autopilot. Der Lagesensor steuert Pac-Man nicht mehr.
   float t[3];
-  SkinGeo::tangent(in_.down, pac_.face, t);
-  const float m = std::sqrt(dot3(t, t));
+  const bool have = in_.pad_on ? pad_heading(pac_.face, in_.pad_dx, in_.pad_dy, t) : autopilot(t);
   moving_ = false;
-  if (m < kMinTilt) {  // Flaeche fast waagerecht: stehen bleiben
+  if (!have) {  // keine Richtung gehalten: stehen bleiben
     for (int i = 0; i < 3; i++) err_[i] = 0;
     return;
   }
+  const float m = 1.0f;
   // Beliebige Neigungsrichtung statt nur vier Achsen: Fehlerverteilung. Der Sollvektor (Laenge 1) wird in jedem Schritt auf err_ addiert,
   // gelaufen wird in die Achsenrichtung, die am besten zu err_ passt, und der gelaufene Schritt wird wieder abgezogen. Im Mittel laeuft er
   // so genau in Neigungsrichtung (auch diagonal als Treppe), ohne dass eine Richtung an den Grenzen zwischen zwei Achsen hin- und herspringt.

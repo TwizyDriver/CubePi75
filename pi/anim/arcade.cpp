@@ -1,4 +1,5 @@
 #include "arcade.h"
+#include "pad.h"
 
 #include <algorithm>
 #include <cmath>
@@ -166,12 +167,72 @@ void Tetris::step(Game &g) {
   else lock(g);
 }
 
+// Spielerflaeche: Steuerkreuz schiebt (gehalten wiederholt es), unten laesst schneller fallen, Haupttaste oder oben dreht, Zweittaste laesst fallen.
+// Die Fallgeschwindigkeit steigt mit den geloeschten Zeilen.
+void Tetris::human_step(Game &g, float dt) {
+  if (!g.active) {
+    spawn(g);
+    if (g.state != 0 || !g.active) return;
+    grav_ = 0;
+  }
+  auto move = [&](int dx) { if (fits(g.b, g.type, g.rot, g.px + dx, g.py)) g.px += dx; };
+  const uint32_t pr = in_.pad_press, held = in_.pad_held;
+  if (pr & kPadLeft) { move(-1); das_dir_ = -1; das_ = 0; }
+  else if (pr & kPadRight) { move(1); das_dir_ = 1; das_ = 0; }
+  else {
+    const int dir = (held & kPadLeft) ? -1 : ((held & kPadRight) ? 1 : 0);
+    if (dir != das_dir_) { das_dir_ = dir; das_ = 0; }
+    else if (dir) {
+      das_ += dt;
+      if (das_ >= 0.17f) { move(dir); das_ -= 0.06f; }
+    }
+  }
+  if (pr & (kPadMain | kPadUp)) {
+    const int nr = (g.rot + 1) & 3;
+    for (int k : {0, -1, 1, -2, 2})
+      if (fits(g.b, g.type, nr, g.px + k, g.py)) { g.rot = nr; g.px += k; break; }
+  }
+  if (pr & kPadSide) {   // sofort fallen lassen
+    while (fits(g.b, g.type, g.rot, g.px, g.py + 1)) g.py++;
+    lock(g);
+    return;
+  }
+  const float interval = (held & kPadDown) ? 0.04f : std::max(0.10f, 0.55f - 0.03f * (float)g.lines);
+  grav_ += dt;
+  int guard = 0;
+  while (grav_ >= interval && guard++ < 6 && g.state == 0 && g.active) {
+    grav_ -= interval;
+    if (fits(g.b, g.type, g.rot, g.px, g.py + 1)) g.py++;
+    else { lock(g); break; }
+  }
+}
+
 void Tetris::update(uint32_t dt_ms) {
   float dt = dt_ms * 0.001f;
   if (dt > 0.1f) dt = 0.1f;
   t_ += dt;
-  for (Game &g : g_) {
+  // Spielerflaeche waehlen (L/R) und nach dem Abziehen des Controllers dem Computerspieler zurueckgeben
+  if (in_.pad_on) {
+    int d = 0;
+    if (in_.pad_press & kPadR) d = 1;
+    if (in_.pad_press & kPadL) d = 5;
+    if (d) {
+      Game &old = g_[human_];
+      if (old.active && old.state == 0) choose(old);
+      human_ = (human_ + d) % 6;
+      grav_ = das_ = 0;
+      das_dir_ = 0;
+    }
+  } else if (hum_prev_) {
+    Game &old = g_[human_];
+    if (old.active && old.state == 0) choose(old);
+  }
+  hum_prev_ = in_.pad_on;
+  for (int fc = 0; fc < 6; fc++) {
+    Game &g = g_[fc];
+    const bool human = in_.pad_on && fc == human_;
     if (g.state == 0) {
+      if (human) { human_step(g, dt); continue; }
       g.tick += dt;
       int guard = 0;
       while (g.tick >= kTick && guard++ < 4 && g.state == 0) { g.tick -= kTick; step(g); }
@@ -242,6 +303,7 @@ void Tetris::render(Frame &f) {
         }
       } else if (fx > -1.6f && fx < kCols * 3 + 1.6f && fy > -1.6f && fy < kRows * 3 + 1.6f) {
         r = 85; gg = 95; b = 130;   // Rahmen
+        if (in_.pad_on && fc == human_) { r = 255; gg = 190; b = 60; }   // Spielerflaeche: goldener Rahmen
       }
       p[0] = clamp8i(r); p[1] = clamp8i(gg); p[2] = clamp8i(b);
     });
@@ -286,7 +348,7 @@ void Pong::serve(Game &g) {
   g.off_r = (rf(g) - 0.5f) * 2.0f * 12.0f * (1.0f - g.skill_r);
 }
 
-void Pong::step(Game &g, float dt) {
+void Pong::step(Game &g, float dt, bool human) {
   // Schlaeger folgen dem Ball (mit Fehlern, abhaengig von Koennen und Reaktionszeit)
   auto move = [&](float &p, float skill, float off, bool toward) {
     const float target = toward ? g.by + off : g.by * 0.25f;
@@ -295,7 +357,11 @@ void Pong::step(Game &g, float dt) {
     p = sclamp(p + d, -kHalfH + kPadHalf - 1.0f, kHalfH - kPadHalf + 1.0f);
   };
   move(g.pl, g.skill_l, g.off_l, g.serve_t <= 0 && g.vx < 0);
-  move(g.pr, g.skill_r, g.off_r, g.serve_t <= 0 && g.vx > 0);
+  if (human) {   // Spieler: rechter Schlaeger mit oben/unten (auch schraeg)
+    g.pr = sclamp(g.pr + (float)in_.pad_dy * 46.0f * dt, -kHalfH + kPadHalf - 1.0f, kHalfH - kPadHalf + 1.0f);
+  } else {
+    move(g.pr, g.skill_r, g.off_r, g.serve_t <= 0 && g.vx > 0);
+  }
   if (g.serve_t > 0) {
     g.serve_t -= dt;
     if (g.serve_t <= 0) serve(g);
@@ -333,8 +399,12 @@ void Pong::update(uint32_t dt_ms) {
   float dt = dt_ms * 0.001f;
   if (dt > 0.1f) dt = 0.1f;
   const int n = std::max(1, (int)(dt / 0.01f));
-  for (Game &g : g_)
-    for (int i = 0; i < n; i++) step(g, dt / n);
+  if (in_.pad_on) {   // Spielerflaeche waehlen (L/R)
+    if (in_.pad_press & kPadR) human_ = (human_ + 1) % 6;
+    if (in_.pad_press & kPadL) human_ = (human_ + 5) % 6;
+  }
+  for (int fc = 0; fc < 6; fc++)
+    for (int i = 0; i < n; i++) step(g_[fc], dt / n, in_.pad_on && fc == human_);
 }
 
 void Pong::render(Frame &f) {
@@ -360,7 +430,7 @@ void Pong::render(Frame &f) {
       // Schlaeger
       if (aX > kPadX - 1.2f && aX < kPadX + 1.2f) {
         const float pc = X < 0 ? g.pl : g.pr;
-        if (std::fabs(Y - pc) < kPadHalf) { r = 225; gg = 232; b = 255; }
+        if (std::fabs(Y - pc) < kPadHalf) { r = 225; gg = 232; b = 255; if (X > 0 && in_.pad_on && fc == human_) { r = 255; gg = 195; b = 50; } }   // Schlaeger des Spielers: gold
       }
       // Ball mit weichem Schein
       if (live || ((int)(g.serve_t * 6.0f) & 1)) {

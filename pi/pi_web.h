@@ -56,6 +56,13 @@ class Server {
   void set_power(const std::string &prog, const std::string &shutdown_arg, const std::string &reboot_arg) {
     power_prog_ = prog; power_off_ = shutdown_arg; power_reboot_ = reboot_arg;
   }
+  // Controller koppeln (Seite /controller): Skript cube-pad.sh und Ordner fuer pad_list/pad_result (leer = /run/cube). Das Skript laeuft als eigener systemd-Dienst.
+  void set_pad(const std::string &script, const std::string &dir) { pad_script_ = script; pad_dir_ = dir; }
+  // Zustand des Controllers fuer die Seite: verbunden, Name, gehaltene Tasten (PadBtn), zuletzt gedrueckte Taste (Linux-Code, zur Fehlersuche)
+  void set_pad_live(bool on, const std::string &name, uint32_t held, uint32_t last_code) {
+    std::lock_guard<std::mutex> g(pad_mu_);
+    pad_on_ = on; pad_name_ = name; pad_held_ = held; pad_last_ = last_code;
+  }
   // Tonempfang: -1 nicht eingerichtet (Karte versteckt), 0 aus, 1 wartet auf Ton, 2 empfaengt
   void set_audio(int m) { audio_.store(m); }
 
@@ -66,6 +73,8 @@ class Server {
   std::string wlan_json() const;
   std::string wlan_post(const std::string &body);
   std::string fw_json() const;
+  std::string pad_json();
+  std::string pad_post(const std::string &body);   // POST /api/pad: act=scan | pair&mac= | connect&mac= | forget&mac=
   std::string power_post(const std::string &body);   // POST /api/power: Koerper "shutdown" oder "reboot"
   std::string fw_upload(int cfd, std::string &have, size_t need);   // POST /api/fw/up: Zip-Datei empfangen und das Update starten
 
@@ -88,6 +97,11 @@ class Server {
   std::string net_dir_;
   std::string fw_status_, fw_script_, fw_work_;
   std::string power_prog_, power_off_, power_reboot_;
+  std::string pad_script_, pad_dir_;
+  std::mutex pad_mu_;
+  bool pad_on_ = false;
+  std::string pad_name_;
+  uint32_t pad_held_ = 0, pad_last_ = 0;
   std::chrono::steady_clock::time_point ip_time_{};
 };
 

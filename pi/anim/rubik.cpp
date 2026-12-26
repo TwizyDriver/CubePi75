@@ -1,4 +1,5 @@
 #include "rubik.h"
+#include "pad.h"
 
 #include <algorithm>
 #include <cmath>
@@ -216,7 +217,7 @@ void Rubik::update(uint32_t dt_ms) {
   switch (phase_) {
     case Hold:
       timer_ += dt;
-      if (timer_ > hold_s_ || (in_.shake > 0.8f && timer_ > 0.8f)) { hold_s_ = 3.0f; start_scramble(); }
+      if (timer_ > hold_s_ || (in_.pad_on && (in_.pad_press & (kPadMain | kPadSide)) && timer_ > 0.8f)) { hold_s_ = 3.0f; start_scramble(); }
       break;
     case Scramble:
       prog_ += dt / kScrambleS;

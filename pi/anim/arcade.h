@@ -1,7 +1,9 @@
-// Selbstspielende Spiele auf der Wuerfelhaut. Reines C++17, ohne Hardware. Jede der sechs Flaechen spielt ein eigenes Spiel,
-// aufrecht von aussen lesbar (wie die Uhr, siehe TextFrame).
-//   Tetris  10 x 16 Felder je Flaeche, ein Computerspieler waehlt Drehung und Spalte (mit gelegentlichen Fehlern, damit auch mal ein Spiel endet)
-//   Pong    zwei Computerschlaeger, Ball wird bei jedem Treffer schneller, Stand bis 9
+// Spiele auf der Wuerfelhaut, ohne Controller selbstspielend. Reines C++17, ohne Hardware. Jede der sechs Flaechen spielt ein eigenes Spiel,
+// aufrecht von aussen lesbar (wie die Uhr, siehe TextFrame). Mit Controller (in_.pad_on) gehoert dem Spieler EINE Flaeche (L/R wechseln sie,
+// sie ist gold markiert), die anderen fuenf spielen weiter selbst.
+//   Tetris  10 x 16 Felder je Flaeche, ein Computerspieler waehlt Drehung und Spalte (mit gelegentlichen Fehlern, damit auch mal ein Spiel endet).
+//           Spieler: links/rechts schieben, unten schneller fallen, Haupttaste (A/B) oder oben drehen, Zweittaste (X/Y) faellt sofort.
+//   Pong    zwei Computerschlaeger, Ball wird bei jedem Treffer schneller, Stand bis 9. Spieler: rechter Schlaeger mit oben/unten.
 #pragma once
 #include <cstdint>
 
@@ -35,6 +37,8 @@ class Tetris : public InputAnimation {
   int total_lines() const { int n = 0; for (const Game &g : g_) n += g.lines; return n; }
   int total_games() const { int n = 0; for (const Game &g : g_) n += g.games; return n; }
 
+  int human_face() const { return human_; }   // die Flaeche des Spielers (nur mit Controller)
+
   static bool fits(const uint8_t b[kRows][kCols], int type, int rot, int px, int py);
   // Zellen der Steinart type in Drehung rot (x, y in 0..3)
   static const int8_t (*shape(int type, int rot))[2];
@@ -44,10 +48,13 @@ class Tetris : public InputAnimation {
   void spawn(Game &g);
   void choose(Game &g);
   void lock(Game &g);
+  void human_step(Game &g, float dt);   // Spielerflaeche: Eingaben und Schwerkraft statt Computerspieler
   uint32_t rb(Game &g) { g.rng ^= g.rng << 13; g.rng ^= g.rng >> 17; g.rng ^= g.rng << 5; return g.rng; }
   PanelMap pm_[6];
   TextFrame ff_;
-  float t_ = 0;
+  float t_ = 0, grav_ = 0, das_ = 0;
+  int human_ = 0, das_dir_ = 0;
+  bool hum_prev_ = false;
 };
 
 class Pong : public InputAnimation {
@@ -71,9 +78,11 @@ class Pong : public InputAnimation {
   Game g_[6];
   int total_points() const { int n = 0; for (const Game &g : g_) n += g.points; return n; }
   int total_hits() const { int n = 0; for (const Game &g : g_) n += g.hits; return n; }
+  int human_face() const { return human_; }
 
  private:
-  void step(Game &g, float dt);
+  int human_ = 0;
+  void step(Game &g, float dt, bool human);
   void serve(Game &g);
   uint32_t rb(Game &g) { g.rng ^= g.rng << 13; g.rng ^= g.rng >> 17; g.rng ^= g.rng << 5; return g.rng; }
   float rf(Game &g) { return (rb(g) & 0xFFFFFF) / 16777216.0f; }

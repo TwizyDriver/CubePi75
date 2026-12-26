@@ -5,9 +5,9 @@
 // (Raster alle 5 Zellen, 169 je Flaeche) und je eine Kraftpille in der Mitte jeder Flaeche. Vier Geister jagen ihn auf dem kuerzesten
 // Weg ueber die Haut (Breitensuche). Frisst Pac-Man eine Kraftpille, werden die Geister blau und fliehen, er kann sie fressen.
 //
-// Steuerung mit dem Lagesensor: Pac-Man laeuft bergab, wie eine Murmel, in beliebiger Neigungsrichtung (auch diagonal, als Treppe aus
-// Achsschritten, Fehlerverteilung), und bleibt stehen, wenn die Flaeche fast waagerecht ist. Wuerfel kippen = Richtung aendern.
-// Ohne Sensor kippt die simulierte Bewegung den Wuerfel langsam von selbst.
+// Steuerung mit dem Controller: Steuerkreuz oder Stick, gesehen wie die Flaeche aufrecht steht (oben = oben). Die Flaechen sind Rauten, die Zellen
+// liegen schraeg; "oben" ist darum eine Treppe aus Achsschritten (Fehlerverteilung), auch jede andere Richtung. Pac-Man laeuft, solange eine Richtung
+// gehalten wird. Ohne Controller spielt ein Autopilot (naechste Pille, Geistern ausweichen). Der Lagesensor wirkt nicht mehr auf das Spiel.
 #pragma once
 #include <cstdint>
 #include <vector>
@@ -68,6 +68,7 @@ class Pacman : public InputAnimation {
   void reset_positions();
   void bfs(int src, std::vector<int16_t> &d);
   void pac_tick();
+  bool autopilot(float out[3]);
   void eat();
   void ghost_tick(int gi);
   void check_collisions();
@@ -78,7 +79,7 @@ class Pacman : public InputAnimation {
   std::vector<uint8_t> pel_, allowed_;
   std::vector<uint16_t> pel_list_;
   std::vector<float> pel_pos_;  // 3 Werte je Eintrag von pel_list_
-  std::vector<int16_t> pac_dist_, home_dist_;
+  std::vector<int16_t> pac_dist_, home_dist_, pel_dist_;
   std::vector<uint16_t> queue_;
   int pac_dist_cell_ = -1;
   int home_ = 0;

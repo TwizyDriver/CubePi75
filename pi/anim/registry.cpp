@@ -221,4 +221,11 @@ std::unique_ptr<Animation> make_by_name(const char *n, const CubeLayout &l) {
   return nullptr;
 }
 
+bool is_game_name(const std::string &name) {
+  static const char *const kGames[] = {"pacman", "pacmanunten", "pacman6", "schlange", "tron", "zauberwuerfel", "wuerfeln", "tetris", "pong"};
+  for (const char *g : kGames)
+    if (name == g) return true;
+  return false;
+}
+
 }  // namespace cube

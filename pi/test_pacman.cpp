@@ -6,6 +6,7 @@
 
 #include "anim.h"
 #include "pacman.h"
+#include "pad.h"
 #include "pi_layout.h"
 #include "registry.h"
 
@@ -31,6 +32,11 @@ static float height(const float p[3], const float down[3]) { return p[0] * down[
 static bool consistent(const Pacman &g) {
   return g.skin_.cell_of(g.pac_.p, g.pac_.face) == g.pac_.cell && (g.pac_.cell >> 12) == g.pac_.face;
 }
+static cube::Inputs pad(int dx, int dy) {  // Controller verbunden, Richtung gehalten (0, 0 = keine)
+  cube::Inputs i;
+  i.pad_on = true; i.pad_dx = dx; i.pad_dy = dy;
+  return i;
+}
 static void run(Pacman &g, const cube::Inputs &in, float seconds) {
   const int n = (int)(seconds * 62.5f);
   for (int i = 0; i < n; i++) { g.set_inputs(in); g.update(16); }
@@ -49,9 +55,9 @@ int main() {
   CHECK(g.state_ == Pacman::Ready && g.lives_ == 3 && g.score_ == 0);
   CHECK(consistent(g));
 
-  // ---- Bergab laufen bei Ruhelage (Wuerfel auf der Ecke): Pac-Man wird tiefer und frisst Punkte (die Geister sind noch weit weg)
-  cube::Inputs in;
-  const float rest[3] = {in.down[0], in.down[1], in.down[2]};
+  // ---- Controller "unten" (Fallrichtung der Flaeche): Pac-Man wird tiefer (Ruhelage, Wuerfel auf der Ecke) und frisst Punkte (die Geister sind noch weit weg)
+  cube::Inputs in = pad(0, 1);
+  const float rest[3] = {-0.57735027f, -0.57735027f, -0.57735027f};
   const float h0 = height(g.pac_.p, rest);
   run(g, in, 2.2f);  // Ready
   CHECK(g.state_ == Pacman::Play);
@@ -62,23 +68,19 @@ int main() {
   CHECK(g.score_ >= 50 && g.pellets_left() < 507);
   CHECK(g.allowed(g.pac_.cell));  // am Rand angekommen: Wand, nicht weiter
 
-  // ---- Wuerfel gekippt: er laeuft in die neue Richtung bergab
-  cube::Inputs in2;
-  const float inv = 0.57735027f;
-  in2.down[0] = inv; in2.down[1] = inv; in2.down[2] = inv;
-  const float a0 = height(g.pac_.p, in2.down);
+  // ---- Controller "oben": er laeuft wieder hoch
+  cube::Inputs in2 = pad(0, -1);
+  const float a0 = height(g.pac_.p, rest);
   run(g, in2, 5.0f);
-  const float a1 = height(g.pac_.p, in2.down);
-  printf("Nach dem Kippen: Hoehe %.2f -> %.2f\n", a0, a1);
-  CHECK(a1 > a0 + 0.5f);
+  const float a1 = height(g.pac_.p, rest);
+  printf("Nach \"oben\": Hoehe %.2f -> %.2f\n", a0, a1);
+  CHECK(a1 < a0 - 0.5f);
   CHECK(consistent(g));
 
   // ---- Waagerechte Flaeche (Schwerkraft senkrecht zur Flaeche): er bleibt stehen
   {
     Pacman p(pi_layout::blocks, 3);
-    cube::Inputs flat;
-    flat.down[0] = -1; flat.down[1] = 0; flat.down[2] = 0;  // Flaeche 0 hat die Normale +x: Gewicht druckt auf diese Flaeche
-    flat.down[0] = 1;
+    cube::Inputs flat = pad(0, 0);   // Controller da, aber keine Richtung: Pac-Man steht
     run(p, flat, 2.0f);
     const int c0 = p.pac_.cell;
     run(p, flat, 3.0f);
@@ -101,8 +103,7 @@ int main() {
   // ---- Kraftpille, Geist fressen, Augen laufen zurueck ins Haus
   {
     Pacman p(pi_layout::blocks, 5);
-    cube::Inputs flat;
-    flat.down[0] = 1; flat.down[1] = 0; flat.down[2] = 0;
+    cube::Inputs flat = pad(0, 0);
     run(p, flat, 2.2f);
     PacmanTest::put(p, p.pac_, Pacman::cell_index(0, 32, 32));
     PacmanTest::eat(p);
@@ -128,8 +129,7 @@ int main() {
   // ---- Alle Punkte gefressen: Stufe 2, neue Punkte
   {
     Pacman p(pi_layout::blocks, 9);
-    cube::Inputs flat;
-    flat.down[0] = 1;
+    cube::Inputs flat = pad(0, 0);
     run(p, flat, 2.2f);
     std::fill(PacmanTest::pel(p).begin(), PacmanTest::pel(p).end(), 0);
     PacmanTest::set_pellets_left(p, 0);
@@ -142,8 +142,7 @@ int main() {
   // ---- Anzeige: Pac-Man gelb, Punkte, Geister sichtbar; Registry
   {
     Pacman p(pi_layout::blocks, 7);
-    cube::Inputs flat;
-    flat.down[0] = 1;
+    cube::Inputs flat = pad(0, 0);
     run(p, flat, 2.2f);
     cube::Frame f;
     p.render(f);
@@ -163,35 +162,54 @@ int main() {
     CHECK(a && std::string(a->name()) == "Pac-Man");
   }
 
-  // ---- Steuerung folgt der Neigungsrichtung in jedem Winkel (nicht nur in vier Achsrichtungen), auch mit Sensorrauschen
+  // ---- Steuerung: alle acht Richtungen am Controller laufen so, wie die Flaeche aufrecht gesehen wird (oben = oben), auch schraeg als Treppe
   {
-    double sum = 0, worst = 0, worst_noise = 0;
+    double sum = 0, worst = 0;
     int n = 0;
-    for (int noisy = 0; noisy < 2; noisy++)
-      for (int th = 0; th < 360; th += 15) {
-        Pacman p(pi_layout::blocks, 7, 63);
-        cube::Inputs w;
-        const float a = (float)th * 3.14159265f / 180.0f, m = 0.5f;
-        const float base[3] = {-std::sqrt(1 - m * m), m * std::cos(a), m * std::sin(a)};
-        for (int i = 0; i < 3; i++) w.down[i] = base[i];
-        run(p, w, 2.2f);
-        PacmanTest::put(p, p.pac_, Pacman::cell_index(0, 32, 32));
-        const float p0[3] = {p.pac_.p[0], p.pac_.p[1], p.pac_.p[2]};
-        uint32_t r = 99 + th;
-        for (int i = 0; i < 62; i++) {
-          if (noisy) {  // Rauschen: Richtung wackelt um bis zu ca. 3 Grad
-            for (int k2 = 0; k2 < 3; k2++) { r = r * 1664525u + 1013904223u; w.down[k2] = base[k2] + (((r >> 9) & 255) / 127.5f - 1.0f) * 0.05f; }
-          }
-          p.set_inputs(w);
-          p.update(16);
+    for (int dy = -1; dy <= 1; dy++)
+      for (int dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        for (int face : {0, 1, 2}) {
+          Pacman p(pi_layout::blocks, 7, 63);
+          cube::Inputs w = pad(0, 0);
+          run(p, w, 2.2f);
+          PacmanTest::put(p, p.pac_, Pacman::cell_index(face, 32, 32));
+          p.pac_.h[0] = p.pac_.h[1] = p.pac_.h[2] = 0;
+          p.pac_.h[(face + 1) % 3] = 1.0f;   // Richtung achsenparallel in der Ebene der Flaeche
+          const float p0[3] = {p.pac_.p[0], p.pac_.p[1], p.pac_.p[2]};
+          w = pad(dx, dy);
+          for (int i = 0; i < 40; i++) { p.set_inputs(w); p.update(16); }
+          float d[3] = {p.pac_.p[0] - p0[0], p.pac_.p[1] - p0[1], p.pac_.p[2] - p0[2]}, want[3];
+          CHECK(cube::pad_heading(face, dx, dy, want));
+          const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+          if (!(l > 0.1f)) printf("  keine Bewegung bei Richtung %d %d, Flaeche %d\n", dx, dy, face);
+          CHECK(l > 0.1f);
+          const double ang = std::acos(std::max(-1.0f, std::min(1.0f, (d[0] * want[0] + d[1] * want[1] + d[2] * want[2]) / std::max(l, 1e-6f)))) * 180.0 / 3.14159265;
+          sum += ang; n++; worst = std::max(worst, ang);
         }
-        const double ang = std::atan2(p.pac_.p[2] - p0[2], p.pac_.p[1] - p0[1]) * 180.0 / 3.14159265;
-        const double e = std::fabs(std::fmod(ang - th + 540.0, 360.0) - 180.0);
-        if (!noisy) { sum += e; n++; worst = std::max(worst, e); }
-        else worst_noise = std::max(worst_noise, e);
       }
-    printf("Steuerung: mittlerer Richtungsfehler %.1f Grad, groesster %.1f (ohne Rauschen), %.1f (mit Rauschen)\n", sum / n, worst, worst_noise);
-    CHECK(sum / n < 5.0 && worst < 8.0 && worst_noise < 12.0);
+    printf("Steuerung: mittlerer Richtungsfehler %.1f Grad, groesster %.1f (8 Richtungen, 3 Flaechen)\n", sum / n, worst);
+    CHECK(sum / n < 8.0 && worst < 20.0);
+  }
+
+  // ---- Ohne Controller spielt der Autopilot: frisst Punkte, bleibt im Spielfeld, verliert ab und zu ein Leben
+  for (int mask : {7, 63}) {
+    Pacman p(pi_layout::blocks, 21, mask);
+    cube::Inputs none;   // pad_on = false
+    bool bad = false;
+    int moved = 0, last = p.pac_.cell, eaten_max = 0, deaths = 0, prev_lives = p.lives_;
+    for (int i = 0; i < 62 * 120; i++) {
+      p.set_inputs(none);
+      p.update(16);
+      if (!p.allowed(p.pac_.cell) || !consistent(p)) bad = true;
+      if (p.pac_.cell != last) { moved++; last = p.pac_.cell; }
+      eaten_max = std::max(eaten_max, p.pellets_total() - p.pellets_left());
+      if (p.lives_ < prev_lives) deaths++;
+      prev_lives = p.lives_;
+    }
+    printf("Autopilot Feld %2d: %d Zellen gelaufen, bis zu %d Punkte gefressen, %d Leben verloren, Punktestand %d\n", mask, moved, eaten_max, deaths, p.score_);
+    CHECK(!bad);
+    CHECK(moved > 500 && p.score_ > 400);
   }
 
   // ---- Waende: nie ausserhalb des Spielfelds, auch bei wildem Kippen; alle Spielfeld-Varianten
@@ -202,15 +220,13 @@ int main() {
     CHECK(p.pellets_total() == faces * 169 && p.power_total() == faces);
     CHECK(p.allowed(p.pac_.cell));
     uint32_t r = 12345;
-    cube::Inputs w;
+    cube::Inputs w = pad(0, 1);
     bool bad = false;
     int moved = 0, last = p.pac_.cell;
     for (int i = 0; i < 62 * 240; i++) {
-      if (i % 200 == 0) {  // alle ca. 3 s eine neue Kipprichtung
+      if (i % 200 == 0) {  // alle ca. 3 s eine neue Richtung am Controller
         r = r * 1664525u + 1013904223u;
-        float v[3] = {((r >> 4) & 255) / 127.5f - 1.0f, ((r >> 12) & 255) / 127.5f - 1.0f, ((r >> 20) & 255) / 127.5f - 1.0f};
-        const float l = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) + 1e-3f;
-        for (int k = 0; k < 3; k++) w.down[k] = v[k] / l;
+        w = pad((int)((r >> 8) % 3) - 1, (int)((r >> 16) % 3) - 1);
       }
       p.set_inputs(w);
       p.update(16);
@@ -220,7 +236,7 @@ int main() {
     }
     printf("Spielfeld %2d: %d Flaechen, Pac-Man hat %d Zellen gewechselt, Punkte %d, Leben %d\n", mask, faces, moved, p.score_, p.lives_);
     CHECK(!bad);
-    CHECK(moved > 200);
+    CHECK(moved > 150);
     // Erreichbarkeit: alle Zellen des Spielfelds haben eine endliche Entfernung (Haut des Spielfelds ist zusammenhaengend)
     p.set_inputs(w);
     for (int c = 0; c < cube::SkinGeo::CELLS; c += 53) if (p.allowed(c) && p.dist_to_pac(c) < 0 && p.state_ == Pacman::Play) CHECK(false);

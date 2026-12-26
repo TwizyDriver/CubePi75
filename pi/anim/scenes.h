@@ -76,7 +76,7 @@ class DiceRoll : public InputAnimation {
   int result() const { return result_; }     // Augenzahl der obersten Flaeche (nach dem Rollen), 0 waehrend des Rollens
   int state() const { return state_; }       // 0 liegt, 1 rollt
   int value(int face) const { return val_[face]; }
-  int top_face() const;                // Flaeche, die am hoechsten liegt
+  int top_face() const;                // gewinnende (goldene) Flaeche des letzten Wurfs
 
  private:
   void settle();
@@ -84,7 +84,7 @@ class DiceRoll : public InputAnimation {
   TextFrame ff_;
   int val_[6] = {1, 2, 3, 6, 5, 4};
   int tumble_[6] = {1, 2, 3, 6, 5, 4};
-  int state_ = 0, result_ = 0;
+  int state_ = 0, result_ = 0, top_ = 2;
   float state_t_ = 0, tumble_t_ = 0, auto_t_ = kAutoS, cool_ = 0, t_ = 0;
 };
 
