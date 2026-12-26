@@ -95,7 +95,7 @@ int main() {
       snprintf(seen_txt[v4.page()], 32, "%s|%s", v4.sign().txt[0], v4.sign().n > 1 ? v4.sign().txt[1] : "");
     }
     printf("Wetterseiten: %s ; %s ; %s ; %s\n", seen_txt[0], seen_txt[1], seen_txt[2], seen_txt[3]);
-    CHECK(strstr(seen_txt[1], "-1/5") != nullptr, "Tief/Hoch gerundet: %s", seen_txt[1]);
+    CHECK(strstr(seen_txt[1], "-1o/5o") != nullptr, "Tief/Hoch gerundet: %s", seen_txt[1]);
     CHECK(strstr(seen_txt[2], "72%") != nullptr, "Regen: %s", seen_txt[2]);
     CHECK(strstr(seen_txt[3], "WIND SW") != nullptr && strstr(seen_txt[3], "18 KMH") != nullptr, "Wind: %s", seen_txt[3]);
     {

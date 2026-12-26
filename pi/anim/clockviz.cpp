@@ -541,7 +541,7 @@ void WeatherViz::update(uint32_t dt_ms) {
   } else {
     if (page_ == 1) {
       const int lo = (int)std::lround(in_.temp_min), hi = (int)std::lround(in_.temp_max);
-      std::snprintf(v, sizeof v, "%d/%d", lo == 0 ? 0 : lo, hi == 0 ? 0 : hi);
+      std::snprintf(v, sizeof v, "%do/%do", lo == 0 ? 0 : lo, hi == 0 ? 0 : hi);   // o = Gradzeichen
       std::snprintf(l, sizeof l, "MIN MAX");
     } else if (page_ == 2) {
       std::snprintf(v, sizeof v, "%d%%", std::max(0, std::min(100, in_.rain_pct)));
