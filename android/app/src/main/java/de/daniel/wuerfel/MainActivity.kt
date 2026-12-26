@@ -297,7 +297,7 @@ class MainActivity : Activity() {
         Triple("sanduhr", "Sanduhr", "Weitere"), Triple("timer", "Timer", "Weitere"), Triple("regen", "Regen", "Natur"), Triple("feuer", "Feuer", "Natur"), Triple("blitze", "Blitze", "Natur"),
         Triple("wasser", "Wasser", "Natur"), Triple("schnee", "Schnee", "Natur"), Triple("aurora", "Polarlicht", "Natur"),
         Triple("gluehwuermchen", "Glühwürmchen", "Natur"), Triple("wellen", "Wellen", "Natur"), Triple("rauch", "Rauch", "Natur"),
-        Triple("seifenblase", "Seifenblase", "Natur"), Triple("korallen", "Korallen", "Natur"), Triple("schwarm", "Schwarm", "Natur"),
+        Triple("seifenblase", "Seifenblase", "Natur"), Triple("korallen", "Korallen", "Natur"), Triple("tageshimmel", "Tageshimmel", "Natur"), Triple("wetterszene", "Wetterszene", "Natur"), Triple("kantenlauf", "Kantenlauf", "Licht"), Triple("wuerfeln", "Würfeln", "Spiele"), Triple("schwarm", "Schwarm", "Natur"),
         Triple("auge", "Auge", "Natur"), Triple("marmor", "Marmor", "Natur"),
         Triple("galaxie", "Galaxie", "Weltraum"), Triple("sterne", "Sternenhimmel", "Weltraum"), Triple("schwarzesloch", "Schwarzes Loch", "Weltraum"),
         Triple("supernova", "Supernova", "Weltraum"), Triple("planet", "Planet", "Weltraum"), Triple("sternschnuppen", "Sternschnuppen", "Weltraum"),

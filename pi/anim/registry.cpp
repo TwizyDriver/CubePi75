@@ -54,6 +54,10 @@
 #include "art.h"
 #define HAVE_ART 1
 #endif
+#if __has_include("scenes.h")
+#include "scenes.h"
+#define HAVE_SCENES 1
+#endif
 #if __has_include("cells.h")
 #include "cells.h"
 #define HAVE_CELLS 1
@@ -170,6 +174,12 @@ std::unique_ptr<Animation> make_by_name(const char *n, const CubeLayout &l) {
   if (is("kaleidoskop")) return std::make_unique<Kaleido>(l, 7);
   if (is("moire")) return std::make_unique<Moire>(l, 7);
   if (is("chladni")) return std::make_unique<Chladni>(l, 7);
+#endif
+#ifdef HAVE_SCENES
+  if (is("kantenlauf")) return std::make_unique<EdgeRun>(l, 7);
+  if (is("wuerfeln")) return std::make_unique<DiceRoll>(l, 7);
+  if (is("tageshimmel")) return std::make_unique<SkyScene>(l, 7, false);
+  if (is("wetterszene")) return std::make_unique<SkyScene>(l, 7, true);
 #endif
 #ifdef HAVE_CELLS
   if (is("zyklisch")) return std::make_unique<CyclicCA>(l, 7);

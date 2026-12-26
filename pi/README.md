@@ -368,6 +368,15 @@ Der Wuerfel spricht die **native API von ESPHome** (unverschluesselt, TCP-Port 6
 - Auch ohne Home Assistant nutzbar: `/api/set?power=0` (dunkel) und `power=1` (wieder an) auf der Webseitenschnittstelle.
 - Code: `anim/haapi.*` (Protokoll, Server, Entitaeten).
 
+## 7f. Neue Szenen: Kantenlauf, Wuerfeln, Tageshimmel, Wetterszene (seit 1.26)
+
+Vier Animationen in `anim/scenes.*` (Test `test_scenes.cpp`, Vorschaubilder mit `tools/gifgen`, Uhrzeit mit `GIF_CLOCK=<Stunde> GIF_CLKSPEED=0` festhalten):
+
+- **Kantenlauf (`kantenlauf`, Licht):** Fuenf Funken laufen mit Leuchtspur ueber die zwoelf Kanten, an jeder Ecke waehlen sie zufaellig eine der beiden anderen Kanten (nie zurueck) und lassen die Ecke aufblitzen. Die Flaechenraender leuchten schwach blau. Schuetteln macht sie schneller.
+- **Wuerfeln (`wuerfeln`, Spiele):** Jede Flaeche ist eine Wuerfelseite mit Augen, gegenueberliegende Seiten ergeben 7. Schuetteln (oder von selbst alle 14 s) laesst die Seiten 2,4 s lang durchlaufen, dann bleibt eine Augenzahl stehen. Die Seite, die laut Lagesensor oben liegt, leuchtet gold und gilt als Ergebnis. Ohne Sensor zaehlt die Simulation.
+- **Tageshimmel (`tageshimmel`, Natur):** Himmel passend zur Uhrzeit der Anzeige (Sonnenaufgang 6:00, Untergang 18:00, keine echten Sonnenzeiten): Sonne und Mond wandern ueber den Wuerfel, Morgen- und Abendroete, nachts Sterne, tagsueber ziehende Wolken. Der Horizont liegt senkrecht zur Schwerkraft (Lagesensor); darunter liegt dunkles Wasser mit Spiegelung der Sonne. Die Wolken werden in 32 x 32 je Flaeche gerechnet, alles andere je Pixel (0,6 ms am PC, `--bench`).
+- **Wetterszene (`wetterszene`, Natur):** Wie Tageshimmel, aber mit der echten Wetterlage aus dem Internet (siehe Wetter): sonnig, wolkig, Regen (Striche), Schnee (Flocken, wiegen sich), Gewitter (Regen und Blitzlicht), Nebel. Ohne Wetterdaten zeigt sie die simulierte Lage.
+
 ## 8. Echte Auffrischrate messen
 `--led-show-refresh` gibt bei jedem Durchlauf Text aus und **bremst dabei selbst** (ueber SSH deutlich): die angezeigten Hz stimmen dann nicht mit dem Betrieb ueberein. Besser:
 ```

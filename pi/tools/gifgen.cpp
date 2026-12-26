@@ -64,7 +64,8 @@ int main(int argc, char **argv) {
   AudioSim asim(3);
   AudioAnalyzer aan;
   EnergySim esim(40.0f);
-  ClockSim clk(10 * 3600.0f + 8 * 60.0f);
+  ClockSim clk(getenv("GIF_CLOCK") ? (float)atof(getenv("GIF_CLOCK")) * 3600.0f : 10 * 3600.0f + 8 * 60.0f);
+  const float clk_speed = getenv("GIF_CLKSPEED") ? (float)atof(getenv("GIF_CLKSPEED")) : 60.0f;
   WeatherSim wsim(1.2f);
   int force_scene = -1;   // GIF_SCENE=0..5 erzwingt die Wetterlage und zeigt nur die Seite Temperatur (fuer Vorschaubilder)
   if (const char *es = getenv("GIF_SCENE")) {
@@ -77,7 +78,7 @@ int main(int argc, char **argv) {
   GaugeSim gsim;
   SportSim ssim(5, 3.0f);
   MotionSim msim(4);
-  const bool use_motion = name == "musikfluessig" || name == "musikfeuerwerk";   // Lagesensor simulieren: Fluessigkeit schwappt, Funken fallen
+  const bool use_motion = name == "musikfluessig" || name == "musikfeuerwerk" || name == "wuerfeln";   // Lagesensor simulieren: Fluessigkeit schwappt, Funken fallen
   Inputs in;
   auto step = [&](int dt_ms) {
     const float dt = dt_ms * 0.001f;
@@ -85,7 +86,7 @@ int main(int argc, char **argv) {
     for (int k = 0; k < dt_ms * 16 / 256; k++) { asim.generate(s, 256); aan.push(s, 256); }
     aan.fill(in);
     esim.step(dt); esim.fill(in);
-    clk.step(dt * 60.0f); clk.fill(in);
+    clk.step(dt * clk_speed); clk.fill(in);
     wsim.step(dt); wsim.fill(in);
     if (force_scene >= 0) in.weather = force_scene;
     if (getenv("GIF_FIXWX")) { in.weather_ok = true; in.temp_out = 7; in.temp_min = 6; in.temp_max = 13; in.rain_pct = 30; in.wind_kmh = 24; in.wind_deg = 247; in.weather = getenv("GIF_FIXWX")[0] - '0'; }   // feste Werte fuer Vorschaubilder
