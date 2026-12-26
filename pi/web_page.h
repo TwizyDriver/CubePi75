@@ -42,6 +42,9 @@ input[type=range]{width:100%;height:40px;margin:2px 0 0;accent-color:var(--on)}
 .cats::-webkit-scrollbar{display:none}
 input[type=search],input[type=text]{width:100%;min-height:44px;background:var(--card);color:var(--fg);border:0;border-radius:14px;padding:8px 14px;font:inherit}
 input[type=search]{margin:0 0 10px}
+input[type=number],input[type=time]{min-height:44px;background:var(--bg);color:var(--fg);border:0;border-radius:12px;padding:6px 10px;font:inherit;width:100%;box-sizing:border-box}
+.alr{background:var(--bg);border-radius:12px;padding:8px;margin:8px 0 0}
+.ringbar{background:#8a2f00;color:#fff}
 #hint{color:var(--mut);font-size:13px;margin:2px 2px 8px}
 #grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .tile{position:relative;background:#1e2030;border:2px solid transparent;border-radius:14px;padding:12px 38px 10px 14px;min-height:68px;cursor:pointer;user-select:none}
@@ -80,6 +83,7 @@ button.del{color:var(--bad)}
 <div id="err" hidden>Keine Verbindung zum CubePi75</div>
 
 <div id="v1">
+<div class="card ringbar" id="ringbar" hidden><b id="ringtxt"></b><div class="row"><button id="ringok" class="on">Quittieren</button><button id="ringsn">Schlummern 5 min</button></div></div>
 <div class="top"><img class="logo" src="/logo.svg" alt="CubePi75"><span class="stat"><i class="dot" id="dot"></i><span id="conn">Suche …</span></span><button id="gear" title="Einstellungen">⚙</button></div>
 <div class="now">
 <div class="small">LÄUFT GERADE</div>
@@ -148,6 +152,21 @@ button.del{color:var(--bad)}
 <div class="seg" id="lvfx"></div>
 <div class="row"><button id="lvnow">Wetter jetzt abrufen</button></div>
 </details>
+<details class="card" id="timercard"><summary>Timer und Wecker</summary>
+<div class="lab" style="margin-top:8px"><b>Timer</b><span id="tmstat"></span></div>
+<div class="seg" id="tmpre"></div>
+<div class="row"><input type="number" id="tmm" min="0" max="5999" inputmode="numeric" placeholder="Minuten"><input type="number" id="tms" min="0" max="59" inputmode="numeric" placeholder="Sekunden"></div>
+<div class="row"><button id="tmgo" class="on">Start als Sanduhr</button><button id="tmgo2">Start als Zahl</button></div>
+<div class="row" id="tmctl" hidden><button id="tmpa">Pause</button><button id="tmplus">+1 min</button><button id="tmstop" class="del">Stopp</button></div>
+<div id="tmmsg" class="hint"></div>
+<div class="lab"><b>Wecker</b><span>klingelt, bis du ihn quittierst (max. 5 min)</span></div>
+<div id="alist"></div>
+<div class="row"><button id="aladd">Wecker hinzufügen</button></div>
+<div class="lab" style="margin-top:12px"><b>Sanduhr</b></div>
+<div class="seg" id="sdmode"></div>
+<div class="lab"><span>Dauer der Vorführung (ohne Timer)</span><b id="sddv"></b></div>
+<input type="range" id="sdd" min="5" max="600" step="5">
+</details>
 <h2>Animationen</h2>
 <input type="search" id="q" placeholder="Animation suchen …" autocomplete="off">
 <div class="cats" id="cats"></div>
@@ -194,7 +213,7 @@ startlogo:["Startlogo","Hologramme"],reaktorkern:["Reaktorkern","Hologramme"],bi
 musikwarp:["Sternenflug","Musik"],musikmandala:["Mandala","Musik"],musikfeuerwerk:["Musik-Feuerwerk","Musik"],musikbass:["Bassdrum","Musik"],musikplasma:["Audio-Plasma","Musik"],
 musikleben:["Musik-Leben","Musik"],musikwelle:["Oszilloskop","Musik"],
 lichterkette:["Lichterkette","Licht"],zuckerstange:["Zuckerstange","Licht"],feuerwerk:["Feuerwerk","Licht"],plasmakugel:["Plasmakugel","Licht"],
-digitaluhr:["Digitaluhr","Weitere"],ringuhr:["Ringuhr","Weitere"],wetter:["Wetter","Weitere"],messwerte:["Messwerte","Weitere"],stadion:["Stadion","Weitere"],energie:["Energie","Weitere"]};
+digitaluhr:["Digitaluhr","Weitere"],ringuhr:["Ringuhr","Weitere"],wetter:["Wetter","Weitere"],sanduhr:["Sanduhr","Weitere"],timer:["Timer","Weitere"],messwerte:["Messwerte","Weitere"],stadion:["Stadion","Weitere"],energie:["Energie","Weitere"]};
 var SHD={plasma:"Plasma",nebel:"Nebel",tiefe:"Tiefe (schwer)",feuer:"Feuer",tunnel:"Tunnel",wellen:"Wellen",lava:"Lavalampe",logo:"Logo-Show",matrix:"Matrix",seifenblase:"Seifenblase",
 marmor:"Marmor",kaleidoskop:"Kaleidoskop",moire:"Moiré",chladni:"Chladni",buntglas:"Buntglas",galaxie:"Galaxie",tesserakt:"Tesserakt",sterne:"Sternenhimmel",plasmasturm:"Plasma-Sturm",
 sternhaufen:"Sternhaufen",kern:"Glühender Kern"};
@@ -520,6 +539,67 @@ $("lvclear").onclick=function(){$("lvres").innerHTML="";lvSet("clear=1")};
 $("lvnow").onclick=function(){lvMsg("Wird abgerufen …");lvGet("/api/live/refresh",true).then(function(j){lvRender(j);setTimeout(lvLoad,4000)}).catch(function(){})};
 $("livecard").ontoggle=function(){if(this.open)lvLoad()};
 setInterval(function(){if(!$("livecard").hidden&&$("livecard").open&&!lvT)lvLoad()},6000);
+
+var al=null,alT=0;
+function pad2(n){return(n<10?"0":"")+n}
+function fmtT(sec){sec=Math.max(0,Math.ceil(sec));var h=Math.floor(sec/3600),m=Math.floor(sec/60)%60,s=sec%60;return h?(h+":"+pad2(m)+":"+pad2(s)):(pad2(m)+":"+pad2(s))}
+function alApi(u){return lvGet(u,true).then(function(j){if(j.error){$("tmmsg").textContent=j.error;$("tmmsg").style.color="var(--bad)"}else{$("tmmsg").textContent="";alRender(j)}}).catch(function(){$("tmmsg").textContent="Keine Verbindung zum CubePi75";$("tmmsg").style.color="var(--bad)"})}
+function alLoad(){return lvGet("/api/alarm").then(function(j){alRender(j)}).catch(function(){})}
+var DAYS=["Mo","Di","Mi","Do","Fr","Sa","So"];
+function alRender(j){
+  al=j;var t=j.timer,r=j.ring;
+  $("ringbar").hidden=!r.on;
+  if(r.on)$("ringtxt").textContent=r.kind===1?"Timer abgelaufen":("Wecker "+pad2(r.h)+":"+pad2(r.m));
+  $("tmstat").textContent=t.active?((t.running?"läuft ":"pausiert ")+fmtT(t.left)):(j.snooze>0?("Schlummern: noch "+fmtT(j.snooze)):"kein Timer");
+  $("tmctl").hidden=!t.active;
+  $("tmpa").textContent=t.running?"Pause":"Weiter";
+  var pre=[[60,"1 min"],[180,"3 min"],[300,"5 min"],[600,"10 min"],[900,"15 min"],[1800,"30 min"],[3600,"1 h"]];
+  var e=$("tmpre");if(!e.firstChild)pre.forEach(function(x){var b=document.createElement("button");b.textContent=x[1];b.onclick=function(){alApi("/api/timer/start?s="+x[0]+"&view=sanduhr")};e.appendChild(b)});
+  if(!alT){
+    var L=$("alist");L.innerHTML="";
+    j.alarms.forEach(function(a){
+      if(!(a.on||a.h!==7||a.m!==0||a.days!==0))return;
+      var d=document.createElement("div");d.className="alr";
+      var r1=document.createElement("div");r1.className="row";r1.style.marginTop="0";
+      var tb=document.createElement("button");tb.textContent=a.on?"An":"Aus";tb.className=a.on?"on":"";tb.style.flex="none";tb.style.minWidth="64px";
+      tb.onclick=function(){alApi("/api/alarm/set?i="+a.i+"&on="+(a.on?0:1))};
+      var ti=document.createElement("input");ti.type="time";ti.value=pad2(a.h)+":"+pad2(a.m);
+      ti.onchange=function(){var p=ti.value.split(":");if(p.length===2)alApi("/api/alarm/set?i="+a.i+"&h="+(+p[0])+"&m="+(+p[1]))};
+      var db=document.createElement("button");db.textContent="Löschen";db.className="del";db.style.flex="none";
+      db.onclick=function(){alApi("/api/alarm/clear?i="+a.i)};
+      r1.appendChild(tb);r1.appendChild(ti);r1.appendChild(db);d.appendChild(r1);
+      var sg=document.createElement("div");sg.className="seg";sg.style.marginTop="8px";
+      DAYS.forEach(function(n,k){var b=document.createElement("button");b.textContent=n;b.className=(a.days&(1<<k))?"on":"";b.style.padding="6px 10px";
+        b.onclick=function(){alApi("/api/alarm/set?i="+a.i+"&days="+(a.days^(1<<k)))};sg.appendChild(b)});
+      d.appendChild(sg);
+      var hh=document.createElement("div");hh.className="hint";hh.textContent=a.days?"wiederholt an den markierten Tagen":"einmalig (schaltet sich danach aus)";d.appendChild(hh);
+      L.appendChild(d);
+    });
+  }
+  segs("sdmode",[[0,"Bunt"],[1,"Schichten"],[2,"Einfarbig"]],j.sand.mode,function(v){alApi("/api/sand/set?mode="+v)});
+  if(!alT)$("sdd").value=Math.min(600,j.sand.dur);
+  $("sddv").textContent=$("sdd").value+" s";
+}
+function tmDur(){return Math.max(0,+$("tmm").value||0)*60+Math.max(0,+$("tms").value||0)}
+function tmGo(v){var s=tmDur();if(s<1){$("tmmsg").textContent="Bitte eine Dauer eingeben oder oben antippen.";$("tmmsg").style.color="var(--bad)";return}alApi("/api/timer/start?s="+s+"&view="+v)}
+$("tmgo").onclick=function(){tmGo("sanduhr")};
+$("tmgo2").onclick=function(){tmGo("zahl")};
+$("tmpa").onclick=function(){alApi(al&&al.timer.running?"/api/timer/pause":"/api/timer/resume")};
+$("tmplus").onclick=function(){alApi("/api/timer/add?s=60")};
+$("tmstop").onclick=function(){alApi("/api/timer/stop")};
+$("ringok").onclick=function(){alApi("/api/alarm/dismiss")};
+$("ringsn").onclick=function(){alApi("/api/alarm/snooze?min=5")};
+$("aladd").onclick=function(){
+  if(!al)return;
+  var free=-1;al.alarms.forEach(function(a){if(free<0&&!(a.on||a.h!==7||a.m!==0||a.days!==0))free=a.i});
+  if(free<0){$("tmmsg").textContent="Alle 8 Wecker sind belegt.";$("tmmsg").style.color="var(--bad)";return}
+  alApi("/api/alarm/set?i="+free+"&on=1&h=7&m=0&days=31");
+};
+$("sdd").oninput=function(){alT=1;$("sddv").textContent=$("sdd").value+" s"};
+$("sdd").onchange=function(){alApi("/api/sand/set?dur="+$("sdd").value).then(function(){alT=0})};
+$("timercard").ontoggle=function(){if(this.open)alLoad()};
+setInterval(function(){if(!alT)alLoad()},3000);
+setInterval(function(){if($("timercard").open&&!alT)alLoad()},1000);
 function start(){
   get("/api/list").then(function(l){
     names=l;build();

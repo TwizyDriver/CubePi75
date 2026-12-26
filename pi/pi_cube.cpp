@@ -34,6 +34,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "alarm.h"
 #include "anim.h"
 #include "clockviz.h"
 #include "copy_pool.h"
@@ -48,6 +49,7 @@
 #include "pi_web.h"
 #include "registry.h"
 #include "startlogo.h"
+#include "timerviz.h"
 #include "fwprogress.h"
 #include "fwstatus.h"
 #include "version.h"
@@ -76,7 +78,7 @@ static const Fav kFav[] = {{"physarum", false}, {"schaltkreis", false}, {"spirog
                            {"plasma", true}, {"feuer", true}, {"matrix", true}, {"galaxie", true}, {"sterne", true}, {"kern", true}};
 static const char *const kNeedInput[] = {"messwerte", "stadion", "zufall"};
 // Uhren: brauchen nur die Systemzeit des Pi (Ortszeit nach timedatectl), stehen deshalb in der Auswahl der Webseite und der App
-static const char *const kClocks[] = {"digitaluhr", "ringuhr", "wetter"};   // wetter: Daten aus dem Internet (Open-Meteo), Ort in der Webseite/App
+static const char *const kClocks[] = {"digitaluhr", "ringuhr", "wetter", "sanduhr", "timer"};   // sanduhr/timer: Timer und Wecker (anim/alarm.h); wetter: Daten aus dem Internet (Open-Meteo), Ort in der Webseite/App
 // Datum (Ortszeit) fuer die Datumsseite der Uhr; Wochentag 0 = Montag
 static void fill_date(cube::Inputs &in) {
   time_t t = time(nullptr); tm lt; localtime_r(&t, &lt);
@@ -593,7 +595,13 @@ int main(int argc, char **argv) {
   // der automatische Wechsel ueberspringt "bild", solange keine eigenen Bilder gespeichert sind
   auto next_entry = [&](size_t c) -> size_t {
     size_t n = next_entry0(c);
-    if (!entries.empty() && entries[n % entries.size()].name == "bild" && cube::bild::store().count() == 0) n = next_entry0(n);
+    // ebenso "timer", solange kein Timer laeuft (die Anzeige ist dann leer)
+    auto skip = [&](size_t k) {
+      if (entries.empty()) return false;
+      const std::string &nm = entries[k % entries.size()].name;
+      return (nm == "bild" && cube::bild::store().count() == 0) || (nm == "timer" && !cube::alarm_hub().timer().active);
+    };
+    for (int g = 0; g < 4 && skip(n); g++) n = next_entry0(n);
     return n;
   };
 
@@ -644,6 +652,7 @@ int main(int argc, char **argv) {
   imu_switch_open();
   cube::bild::store().set_dir(exe_dir() + "/bilder", exe_dir());  // eigene Bilder (vor der Matrix: Dateien gehoeren dem Besitzer des Programmordners)
   cube::live_cfg().open(exe_dir() + "/uhrwetter.cfg", exe_dir());   // Einstellungen von Uhr und Wetter (Datei vor der Matrix oeffnen, siehe open_last_for_write)
+  cube::alarm_hub().open(exe_dir() + "/wecker.cfg", exe_dir());       // Wecker und Sanduhr-Einstellungen (ebenfalls vor der Matrix oeffnen)
   cube::weather_feed().start();                                      // holt das Wetter nur, wenn ein Ort eingestellt ist
   open_last_for_write();  // vor der Matrix: die Bibliothek gibt gleich die Root-Rechte ab, eine offene Datei bleibt beschreibbar
 
@@ -701,6 +710,8 @@ int main(int argc, char **argv) {
   cube::MotionSim motion((uint32_t)Clock::now().time_since_epoch().count());
   bool imu_was_ok = false;
   size_t cur = 0;
+  int timer_prev = -1;  // Anzeige vor dem Timer-Start (wird nach dem Quittieren wieder gewaehlt)
+  cube::AlarmOverlay alarm_overlay(pi_layout::blocks);
   std::unique_ptr<cube::Animation> a;
   bool cur_gl = false;
   cube::AutoCycle autocycle;
@@ -912,7 +923,8 @@ int main(int argc, char **argv) {
         fflush(stdout);
       }
     }
-    if (!intro && !logo_phase && !fw_mode && entries.size() > 1 && autocycle.tick(dt_ms)) select(next_entry(cur));
+    const bool timer_hold = cur < entries.size() && (entries[cur].name == "sanduhr" || entries[cur].name == "timer") && cube::alarm_hub().timer().active;   // laufender Timer: nicht wegschalten
+    if (!intro && !logo_phase && !fw_mode && !timer_hold && entries.size() > 1 && autocycle.tick(dt_ms)) select(next_entry(cur));
     if (imu_reader && imu_debug) {  // Diagnose: alle 2 s Messstatistik (Ausreisser, Fehler, Zeitaussetzer, Lage fuer die Shader)
       imu_dbg_t += dt_ms * 0.001;
       if (imu_dbg_t >= 2.0) {
@@ -958,6 +970,25 @@ int main(int argc, char **argv) {
 
     in.clock_s = local_clock_s();  // Systemzeit fuer die Uhr-Animationen
     fill_date(in);
+    // Timer und Wecker: Zeit weiterzaehlen, Anzeige beim Start des Timers umschalten und danach wiederherstellen
+    cube::alarm_hub().tick(dt_ms * 0.001, in.clock_s, in.date_wd);
+    if (!logo_phase && !intro && !fw_mode) {
+      const cube::AlarmEvents ae = cube::alarm_hub().poll_events();
+      auto find_entry = [&](const char *n) -> int { for (size_t i = 0; i < entries.size(); i++) if (entries[i].name == n) return (int)i; return -1; };
+      if (ae.started) {
+        const int ti = find_entry(ae.view == 1 ? "timer" : "sanduhr");
+        if (ti >= 0) {
+          const bool on_timer = cur < entries.size() && (entries[cur].name == "sanduhr" || entries[cur].name == "timer");
+          if (!on_timer) timer_prev = (int)cur;
+          if ((int)cur != ti) select((size_t)ti);
+        }
+      }
+      if (ae.ended && timer_prev >= 0) {
+        const bool on_timer = cur < entries.size() && (entries[cur].name == "sanduhr" || entries[cur].name == "timer");
+        if (on_timer) select((size_t)timer_prev);
+        timer_prev = -1;
+      }
+    }
     cube::weather_feed().fill(in);  // Wetter aus dem Internet (nur wenn Daten da sind)
     if (audio) audio->fill(in);  // Lautstaerke, Baender, Beat (0, solange kein Ton ankommt)
     in_gl.level = in.level; in_gl.beat_id = in.beat_id; for (int k = 0; k < 16; k++) in_gl.bands[k] = in.bands[k];  // auch die Shader hoeren mit (uAud, uBeat, uAT)
@@ -978,6 +1009,7 @@ int main(int argc, char **argv) {
       a->render(frame);
       t2 = Clock::now();
     }
+    alarm_overlay.apply(frame, cube::alarm_hub().ring());   // blinkt ueber jeder Animation, solange ein Timer oder Wecker klingelt
     auto t_blit = Clock::now();
     if (matrix) {
       rgb_matrix::FrameCanvas *cv = canvas;

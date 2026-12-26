@@ -336,6 +336,22 @@ Schnittstelle (alle unter `/api/img/`): `list` (GET), `up` (POST, Query `name`, 
 
 **Grenze:** Der Abruf der echten Open-Meteo-Antworten wurde bei der Entwicklung nicht von einem Rechner mit Internetzugang aus getestet; Format und Felder stammen aus der Dokumentation von Open-Meteo. Bitte am echten Wuerfel pruefen (Ortssuche, "Wetter jetzt abrufen").
 
+## 7d. Timer, Wecker und Sanduhr (seit 1.20)
+
+**Sanduhr (`sanduhr`):** klassische Sanduhr mit bunten Sandkoernern, auf allen sechs Flaechen aufrecht. Der Sand ist ein Zellautomat (Koerner fallen, rutschen schraeg ab, bilden unten einen Kegel; die Engstelle laesst nur so viele Koerner durch, wie die Zeit freigibt). Aussehen: *Bunt*, *Schichten* (Regenbogen) oder *Einfarbig* (Bernstein). Laeuft ein Timer als Sanduhr, rieselt der Sand genau so lange wie der Timer; sonst laeuft eine Vorfuehrung mit der eingestellten Dauer (5 bis 600 s in Webseite/App) und beginnt danach von vorn. Die Zahl der Koerner richtet sich nach der Dauer (120 bis 360).
+
+**Timer (`timer`):** grosse Restzeit `mm:ss` (ab einer Stunde `h:mm:ss`) mit Fortschrittsbalken (gruen, gelb, rot). Ohne Timer steht "TIMER" da (der automatische Wechsel ueberspringt die Anzeige dann).
+
+**Ablauf:** Timer starten (Webseite: Karte "Timer und Wecker", App: Seite "Timer und Wecker"; Voreinstellungen 1 min bis 1 h oder eigene Minuten/Sekunden; als Sanduhr oder als Zahl). Der Wuerfel schaltet auf die Anzeige und, wenn der Timer vorbei ist und quittiert wird, zur vorherigen Animation zurueck. Waehrend ein Timer laeuft, schaltet der automatische Wechsel nicht weg. Pause, Weiter, +1 min und Stopp gehen von der Webseite/App aus.
+
+**Wecker:** bis zu 8 Weckzeiten (Uhrzeit, Wochentage Mo bis So; ohne Wochentage klingelt er einmal und schaltet sich danach aus). Die Zeit ist die Systemzeit des Pi (siehe Zeitzone oben).
+
+**Alarm:** Wenn ein Timer ablaeuft oder ein Wecker klingelt, blinkt der ganze Wuerfel ueber jeder Animation (orange mit dunkler Schrift im Wechsel mit dunkel mit gelber Schrift, ca. 1,25 Mal pro Sekunde): "TIMER ENDE" oder "WECKER 07:30". Quittieren oder Schlummern (5 min) in Webseite oder App; ohne Quittieren hoert es nach 5 Minuten von selbst auf. Der Wuerfel hat keinen Lautsprecher, es ist ein reiner Lichtalarm.
+
+**Speicherung:** Wecker und Sanduhr-Einstellungen stehen in `wecker.cfg` (neben dem Programm, Textdatei). Ein laufender Timer ueberlebt keinen Neustart.
+
+**Schnittstelle (fuer Skripte, auch per GET):** `GET /api/alarm` (Status), `POST /api/timer/start?s=1..359999&view=sanduhr|zahl`, `/api/timer/pause`, `/api/timer/resume`, `/api/timer/stop`, `/api/timer/add?s=-3600..3600`, `/api/alarm/set?i=0..7&on=0|1&h=..&m=..&days=0..127` (Mo=1 ... So=64), `/api/alarm/clear?i=`, `/api/alarm/dismiss`, `/api/alarm/snooze?min=1..60`, `/api/sand/set?mode=0..2&dur=5..5940`. Code: `anim/alarm.*` (Zustand, Wecker, Speicherung), `anim/timerviz.*` (Sanduhr, Timer-Anzeige, Alarm), `anim/alarmweb.*` (Schnittstelle); Test `test_alarm.cpp`. Vorschaubilder: `tools/gifgen sanduhr ...`.
+
 ## 8. Echte Auffrischrate messen
 `--led-show-refresh` gibt bei jedem Durchlauf Text aus und **bremst dabei selbst** (ueber SSH deutlich): die angezeigten Hz stimmen dann nicht mit dem Betrieb ueberein. Besser:
 ```
@@ -409,7 +425,7 @@ Ohne Sensor laeuft eine simulierte Bewegung. Mit einem MPU6050 (Platine GY-521, 
 **Technik:** `imu.h` (Rechnung ohne Hardware testbar, `test_imu.cpp`): Kalibrierung nach dem TRIAD-Verfahren aus den zwei Lagen, Lage = Tiefpass (ca. 0,1 s) der gedrehten Beschleunigung, Schuetteln = Abweichung des Betrags von 1 g (ruhiges Kippen aendert den Betrag nicht): unter 0,25 g Rauschen, ab 1,2 g voll, schneller Anstieg, Abklingen in ca. 1,2 s. Schwellen stehen in `Filter::step`. Die Kennung des Chips (0x68, 0x70, 0x71, 0x73) wird gelesen; andere werden mit Hinweis trotzdem versucht. Ohne Hardware testen: `--imu-bus -1` liest die Messwerte aus `/tmp/imu_fake.txt` ("x y z" in g).
 
 ## Dateien
-`pi_cube.cpp` Hauptprogramm, `pi_test.*` Testmuster zur Inbetriebnahme, `test_pattern.cpp` Test, `pi_web.*` Webserver, `web_page.h` Handy-Seite, `test_web.cpp` Test, `install_service.sh` Autostart, `cube-update.sh` Firmware-Update, `make_firmware.sh` Firmware-Zip mit Pruefliste, `test_update.sh` Test der Pruefung (`fw_page.h` Webseite, `anim/fwstatus.*` Statusdatei, `anim/fwprogress.*` Anzeige auf dem Wuerfel, `test_fw.cpp` Test), `anim/version.*` Versionsnummer, `cube-net.sh` + `install_net.sh` WLAN/Hotspot, `gl_cube.*` OpenGL-Renderer und Shader, `gl_geo.*` 3D-Lage der Panel-Blocke, `glyph_data.h` Zeichenatlas (`tools/make_glyph_atlas.py`), `gl_test.cpp`/`test_geo.cpp` GL-Tests, `pi_map.h` Abbildung Bild -> Leinwand, `copy_pool.h` Kopier-Threads, `imu.h` Lagesensor (`test_imu.cpp`), `test_copy.cpp` Test, `pi_layout.h` Panelanordnung, `test_map.cpp` Test, `anim/` Animationscode,
+`pi_cube.cpp` Hauptprogramm, `pi_test.*` Testmuster zur Inbetriebnahme, `test_pattern.cpp` Test, `pi_web.*` Webserver, `web_page.h` Handy-Seite, `test_web.cpp` Test, `install_service.sh` Autostart, `cube-update.sh` Firmware-Update, `make_firmware.sh` Firmware-Zip mit Pruefliste, `test_update.sh` Test der Pruefung (`fw_page.h` Webseite, `anim/fwstatus.*` Statusdatei, `anim/fwprogress.*` Anzeige auf dem Wuerfel, `test_fw.cpp` Test), `anim/version.*` Versionsnummer, `anim/alarm.*` `anim/timerviz.*` `anim/alarmweb.*` Timer, Wecker, Sanduhr (`test_alarm.cpp`), `cube-net.sh` + `install_net.sh` WLAN/Hotspot, `gl_cube.*` OpenGL-Renderer und Shader, `gl_geo.*` 3D-Lage der Panel-Blocke, `glyph_data.h` Zeichenatlas (`tools/make_glyph_atlas.py`), `gl_test.cpp`/`test_geo.cpp` GL-Tests, `pi_map.h` Abbildung Bild -> Leinwand, `copy_pool.h` Kopier-Threads, `imu.h` Lagesensor (`test_imu.cpp`), `test_copy.cpp` Test, `pi_layout.h` Panelanordnung, `test_map.cpp` Test, `anim/` Animationscode,
 `PINS.md` Verdrahtung, `Makefile`.
 
 

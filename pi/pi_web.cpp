@@ -23,8 +23,7 @@
 #include "web_logo.h"
 #include "bild.h"
 #include "bildweb.h"
-#include "liveweb.h"
-#include "netweather.h"
+#include "alarmweb.h"
 #include "liveweb.h"
 #include "netweather.h"
 #include "fw_page.h"
@@ -522,9 +521,9 @@ void Server::handle(int cfd) {
     send_all(cfd, reply("200 OK", kJson, wlan_json()));
   } else if (r.path == "/api/wlan" && r.method == "POST") {
     send_all(cfd, reply("200 OK", kJson, wlan_post(body)));
-  } else if (r.path == "/api/live" || r.path.rfind("/api/live/", 0) == 0) {
+  } else if (r.path == "/api/alarm" || r.path.rfind("/api/alarm/", 0) == 0 || r.path.rfind("/api/timer/", 0) == 0 || r.path.rfind("/api/sand/", 0) == 0) {
     cube::LiveReply lr;
-    cube::live_handle_api(cube::weather_feed(), r.method, r.path, r.query, lr);
+    cube::alarm_handle_api(cube::alarm_hub(), r.method, r.path, r.query, lr);
     const char *status = lr.status == 200 ? "200 OK" : (lr.status == 404 ? "404 Not Found" : "400 Bad Request");
     send_all(cfd, reply(status, lr.ctype.c_str(), lr.body));
   } else if (r.path == "/api/live" || r.path.rfind("/api/live/", 0) == 0) {

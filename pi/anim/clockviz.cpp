@@ -87,6 +87,10 @@ int text_cover(const FaceText &t, const TextFrame &ff, int fc, int u, int v, flo
 
 }  // namespace
 
+int face_text_cover(const FaceText &t, const TextFrame &ff, int fc, int u, int v, float scale, float tw, float th, float yoff) {
+  return text_cover(t, ff, fc, u, v, scale, tw, th, yoff);
+}
+
 void FaceText::set(const char *s, bool colon_on) {
   std::memset(cols, 0, sizeof cols);
   width = 0;

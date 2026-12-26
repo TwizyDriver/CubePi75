@@ -31,6 +31,11 @@
 #define HAVE_CLOCKVIZ 1
 #endif
 
+#if __has_include("timerviz.h")
+#include "timerviz.h"
+#define HAVE_TIMERVIZ 1
+#endif
+
 #if __has_include("rubik.h")
 #include "rubik.h"
 #define HAVE_RUBIK 1
@@ -154,6 +159,10 @@ std::unique_ptr<Animation> make_by_name(const char *n, const CubeLayout &l) {
   if (is("ringuhr")) return std::make_unique<RingClock>(l);
   if (is("wetter")) return std::make_unique<WeatherViz>(l, 7);
   if (is("messwerte")) return std::make_unique<Gauges>(l);
+#endif
+#ifdef HAVE_TIMERVIZ
+  if (is("sanduhr")) return std::make_unique<SandGlass>(l, 7);
+  if (is("timer")) return std::make_unique<TimerViz>(l);
 #endif
 #ifdef HAVE_ART
   if (is("seifenblase")) return std::make_unique<Soap>(l, 7);

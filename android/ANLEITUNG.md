@@ -73,6 +73,14 @@ Nicht getestet: Der Code wurde ohne Android-SDK geschrieben und nie gebaut oder 
 - Wetterseiten: Temperatur ist immer dabei, Tief/Hoch, Regen und Wind lassen sich ein- und ausschalten. Dazu die Sekunden pro Seite und wie oft das Wetter abgerufen wird.
 - Uhr: Sie wechselt zwischen Uhrzeit, Datum (mit Wochentag) und Temperatur. Wähle die Seiten, die Sekunden pro Seite und den Übergang (Überblenden, Staub, Explosion, Wirbel, Glitch oder Zufall).
 
+## Timer, Wecker und Sanduhr (ab Version 1.15, braucht Firmware 1.20)
+
+- Auf der Hauptseite erscheint die Karte "Timer und Wecker". "Öffnen" zeigt die Seite mit Timer, Wecker und Sanduhr-Einstellungen.
+- Timer: eine Voreinstellung antippen (1 min bis 1 h, startet sofort als Sanduhr) oder Minuten und Sekunden eintippen und "Start als Sanduhr" oder "Start als Zahl". Der Würfel zeigt dann die Sanduhr (der Sand rieselt genau so lange wie der Timer) oder die Restzeit als Zahl. Pause, "+1 min" und Stopp stehen darunter, solange ein Timer läuft.
+- Wecker: "Wecker hinzufügen", Uhrzeit antippen und die Wochentage wählen. Ohne Wochentage klingelt er einmal und schaltet sich danach aus. Bis zu 8 Wecker.
+- Klingeln: Der ganze Würfel blinkt orange und zeigt "TIMER ENDE" oder "WECKER" mit der Uhrzeit. Oben auf der Hauptseite erscheint eine Leiste mit "Quittieren" und "Schlummern 5 min". Ohne Quittieren hört es nach 5 Minuten auf. Nach dem Quittieren zeigt der Würfel wieder die vorherige Animation.
+- Sanduhr: Aussehen (Bunt, Schichten, Einfarbig) und die Dauer der Vorführung, wenn die Animation "Sanduhr" ohne Timer läuft.
+
 ## WLAN einrichten (ab Version 1.6)
 
 Beim ersten Einschalten kennt CubePi75 noch kein WLAN und macht nach ein bis zwei Minuten einen eigenen Hotspot auf. Damit lässt sich das Heim-WLAN direkt aus der App einrichten:

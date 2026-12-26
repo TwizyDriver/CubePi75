@@ -3,6 +3,7 @@ package de.daniel.wuerfel
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -140,6 +141,25 @@ class MainActivity : Activity() {
     private lateinit var liveRfLabel: TextView
     private lateinit var liveCpLabel: TextView
     private var liveTouch = false
+    private lateinit var alarmView: View
+    private lateinit var alarmCard: LinearLayout
+    private lateinit var alarmSummary: TextView
+    private lateinit var ringBar: LinearLayout
+    private lateinit var ringText: TextView
+    private lateinit var alStatus: TextView
+    private lateinit var alTimerStat: TextView
+    private lateinit var alMin: EditText
+    private lateinit var alSec: EditText
+    private lateinit var alCtlRow: LinearLayout
+    private lateinit var alPauseBtn: Button
+    private lateinit var alListBox: LinearLayout
+    private lateinit var alSandBox: LinearLayout
+    private lateinit var alSandDur: SeekBar
+    private lateinit var alSandLabel: TextView
+    private var alTouch = false
+    private var alBusy = false
+    private var alSig = ""
+    private var alJson: JSONObject? = null
     private lateinit var imgSummary: TextView
     private lateinit var galGrid: LinearLayout
     private lateinit var galSel: LinearLayout
@@ -160,6 +180,13 @@ class MainActivity : Activity() {
         bindToWifi()
         if (this::wlanView.isInitialized && wlanView.visibility == View.VISIBLE) wlanRefresh()
         if (this::ghStatus.isInitialized) checkGithub(false)
+        ui.removeCallbacks(alarmPoll)
+        ui.post(alarmPoll)
+    }
+
+    override fun onPause() {
+        ui.removeCallbacks(alarmPoll)
+        super.onPause()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -264,7 +291,7 @@ class MainActivity : Activity() {
 
     // Roh-Name vom Würfel -> (schöner Name, Kategorie). Unbekannte Namen landen unter "Weitere".
     private val catalog: Map<String, Pair<String, String>> = listOf(
-        Triple("regen", "Regen", "Natur"), Triple("feuer", "Feuer", "Natur"), Triple("blitze", "Blitze", "Natur"),
+        Triple("sanduhr", "Sanduhr", "Weitere"), Triple("timer", "Timer", "Weitere"), Triple("regen", "Regen", "Natur"), Triple("feuer", "Feuer", "Natur"), Triple("blitze", "Blitze", "Natur"),
         Triple("wasser", "Wasser", "Natur"), Triple("schnee", "Schnee", "Natur"), Triple("aurora", "Polarlicht", "Natur"),
         Triple("gluehwuermchen", "Glühwürmchen", "Natur"), Triple("wellen", "Wellen", "Natur"), Triple("rauch", "Rauch", "Natur"),
         Triple("seifenblase", "Seifenblase", "Natur"), Triple("korallen", "Korallen", "Natur"), Triple("schwarm", "Schwarm", "Natur"),
@@ -453,6 +480,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (wlanView.visibility == View.VISIBLE) showWlan(false)
+        else if (alarmView.visibility == View.VISIBLE) showAlarm(false)
         else if (liveView.visibility == View.VISIBLE) showLive(false)
         else if (galleryView.visibility == View.VISIBLE) showGallery(false)
         else if (settingsView.visibility == View.VISIBLE) showSettings(false)
@@ -580,6 +608,18 @@ class MainActivity : Activity() {
         liveCard = card(label("Uhr und Wetter", 16f, textCol, true), liveSummary)
         liveCard.addView(row(button("Einstellungen öffnen  ›") { showLive(true) }), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         liveCard.visibility = View.GONE
+        alarmSummary = label("", 13f, dim)
+        alarmCard = card(label("Timer und Wecker", 16f, textCol, true), alarmSummary)
+        alarmCard.addView(row(button("Öffnen  ›") { showAlarm(true) }), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        alarmCard.visibility = View.GONE
+        ringText = label("", 16f, Color.WHITE, true)
+        ringBar = card(ringText)
+        ringBar.background = rounded(Color.rgb(138, 47, 0), 16)
+        ringBar.addView(row(
+            button("Quittieren") { alarmApi("/api/alarm/dismiss") }.apply { background = rounded(accent, 12) },
+            button("Schlummern 5 min") { alarmApi("/api/alarm/snooze?min=5") }
+        ), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        ringBar.visibility = View.GONE
         updCard = card()
         updCard.visibility = View.GONE
         val musicCard = card(musicSwitch)
@@ -612,11 +652,13 @@ class MainActivity : Activity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(4), dp(14), dp(24))
+            addView(ringBar)
             addView(updCard)
             addView(nowCard)
             addView(musicCard)
             addView(imgCard)
             addView(liveCard)
+            addView(alarmCard)
             addView(label("Animationen", 18f, textCol, true), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6); bottomMargin = dp(8) })
             addView(filterEdit, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(10) })
             addView(chipScroll, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
@@ -704,6 +746,8 @@ class MainActivity : Activity() {
         container.addView(galleryView, FrameLayout.LayoutParams(MATCH, MATCH))
         liveView = buildLive()
         container.addView(liveView, FrameLayout.LayoutParams(MATCH, MATCH))
+        alarmView = buildAlarm()
+        container.addView(alarmView, FrameLayout.LayoutParams(MATCH, MATCH))
         wlanView = buildWlan()
         container.addView(wlanView, FrameLayout.LayoutParams(MATCH, MATCH))
         if (!splashDone) {
@@ -2655,6 +2699,267 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             addView(back, LinearLayout.LayoutParams(WRAP, WRAP))
             addView(label("Uhr und Wetter", 20f, textCol, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dp(14), dp(10), dp(14), 0)
+            visibility = View.GONE
+            isClickable = true
+            addView(top, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) })
+            addView(ScrollView(this@MainActivity).apply {
+                isVerticalScrollBarEnabled = false
+                addView(body, FrameLayout.LayoutParams(MATCH, WRAP))
+            }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        }
+    }
+
+
+    // ---------------------------------------------------------------- Timer, Wecker und Sanduhr (Zustand und Einstellungen auf dem CubePi75)
+
+    private fun pad2(n: Int): String = if (n < 10) "0$n" else n.toString()
+
+    private fun fmtT(sec: Double): String {
+        val s = Math.max(0, Math.ceil(sec - 1e-9).toInt())
+        val h = s / 3600
+        val m = (s / 60) % 60
+        val ss = s % 60
+        return if (h > 0) "$h:${pad2(m)}:${pad2(ss)}" else "${pad2(m)}:${pad2(ss)}"
+    }
+
+    private fun showAlarm(on: Boolean) {
+        alarmView.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) { alSig = ""; loadAlarm(false) }
+    }
+
+    // Abfrage: alle 3 s auf der Startseite (Klingeln anzeigen), jede Sekunde auf der Timer-Seite
+    private val alarmPoll = object : Runnable {
+        override fun run() {
+            if (host != null && !alTouch) loadAlarm(true)
+            ui.postDelayed(this, if (alarmView.visibility == View.VISIBLE) 1000L else 3000L)
+        }
+    }
+
+    private fun alMsg(t: String, bad: Boolean) {
+        alStatus.text = t
+        alStatus.setTextColor(if (bad) warn else dim)
+    }
+
+    private fun loadAlarm(silent: Boolean) {
+        if (host == null || alBusy) return
+        alBusy = true
+        io.execute {
+            val r = api("GET", "/api/alarm")
+            val js = r.first
+            ui.post {
+                alBusy = false
+                if (js != null) applyAlarm(js)
+                else if (!silent) alMsg(r.second ?: "Fehler", true)
+            }
+        }
+    }
+
+    private fun alarmApi(path: String) {
+        io.execute {
+            val r = api("POST", path)
+            val js = r.first
+            ui.post {
+                if (js != null) { alMsg("", false); applyAlarm(js) } else alMsg(r.second ?: "Fehler", true)
+            }
+        }
+    }
+
+    private fun applyAlarm(js: JSONObject) {
+        val t = js.optJSONObject("timer") ?: return
+        val r = js.optJSONObject("ring") ?: return
+        val arr = js.optJSONArray("alarms") ?: return
+        val sand = js.optJSONObject("sand")
+        alJson = js
+        alarmCard.visibility = View.VISIBLE
+        if (r.optBoolean("on")) {
+            ringBar.visibility = View.VISIBLE
+            ringText.text = if (r.optInt("kind") == 1) "Timer abgelaufen" else "Wecker ${pad2(r.optInt("h"))}:${pad2(r.optInt("m"))}"
+        } else ringBar.visibility = View.GONE
+        val active = t.optBoolean("active")
+        val running = t.optBoolean("running")
+        val snooze = js.optDouble("snooze", 0.0)
+        val stat = when {
+            active -> (if (running) "läuft " else "pausiert ") + fmtT(t.optDouble("left"))
+            snooze > 0 -> "Schlummern: noch " + fmtT(snooze)
+            else -> "kein Timer"
+        }
+        alTimerStat.text = stat
+        var onCount = 0
+        for (i in 0 until arr.length()) if (arr.getJSONObject(i).optInt("on") != 0) onCount++
+        alarmSummary.text = (if (active) "Timer " + stat else "Kein Timer") + " · " + (if (onCount == 0) "kein Wecker aktiv" else "$onCount Wecker aktiv")
+        alCtlRow.visibility = if (active) View.VISIBLE else View.GONE
+        alPauseBtn.text = if (running) "Pause" else "Weiter"
+        // Wecker und Sanduhr nur neu aufbauen, wenn sich etwas geändert hat (sonst gehen Fingertipps verloren)
+        val sig = arr.toString() + (sand?.toString() ?: "")
+        if (sig != alSig && !alTouch) {
+            alSig = sig
+            buildAlarmList(arr)
+            buildSandBox(sand)
+        }
+    }
+
+    private fun buildAlarmList(arr: JSONArray) {
+        alListBox.removeAllViews()
+        val dayNames = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+        var used = 0
+        for (k in 0 until arr.length()) {
+            val a = arr.getJSONObject(k)
+            val i = a.optInt("i")
+            val on = a.optInt("on") != 0
+            val h = a.optInt("h")
+            val m = a.optInt("m")
+            val days = a.optInt("days")
+            if (!(on || h != 7 || m != 0 || days != 0)) continue
+            used++
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(Color.rgb(30, 32, 46), 12)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+            }
+            val toggle = chip(if (on) "An" else "Aus", on) { alarmApi("/api/alarm/set?i=$i&on=${if (on) 0 else 1}") }
+            val timeBtn = button("${pad2(h)}:${pad2(m)}") {
+                TimePickerDialog(this, { _, hh, mm -> alarmApi("/api/alarm/set?i=$i&h=$hh&m=$mm") }, h, m, true).show()
+            }.apply { textSize = 20f }
+            val del = button("Löschen") { alarmApi("/api/alarm/clear?i=$i") }.apply { setTextColor(warn) }
+            box.addView(row(toggle, timeBtn, del), LinearLayout.LayoutParams(MATCH, WRAP))
+            val dayViews = ArrayList<View>()
+            for (d in 0 until 7) {
+                val sel = (days and (1 shl d)) != 0
+                dayViews.add(chip(dayNames[d], sel) { alarmApi("/api/alarm/set?i=$i&days=${days xor (1 shl d)}") }.apply { setPadding(dp(2), dp(8), dp(2), dp(8)) })
+            }
+            box.addView(row(*dayViews.toTypedArray()), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+            box.addView(label(if (days != 0) "wiederholt an den markierten Tagen" else "einmalig (schaltet sich danach aus)", 12f, dim),
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+            alListBox.addView(box, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        }
+        if (used == 0) alListBox.addView(label("Noch kein Wecker gestellt.", 13f, dim), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+    }
+
+    private fun buildSandBox(sand: JSONObject?) {
+        alSandBox.removeAllViews()
+        val mode = sand?.optInt("mode", 0) ?: 0
+        val modes = listOf(0 to "Bunt", 1 to "Schichten", 2 to "Einfarbig")
+        val views = ArrayList<View>()
+        for ((v, t) in modes) views.add(chip(t, mode == v) { alarmApi("/api/sand/set?mode=$v") })
+        alSandBox.addView(row(*views.toTypedArray()), LinearLayout.LayoutParams(MATCH, WRAP))
+        val dur = (sand?.optInt("dur", 60) ?: 60).coerceIn(5, 600)
+        alSandDur.progress = (dur / 5 - 1).coerceIn(0, 118)
+        alSandLabel.text = "${(alSandDur.progress + 1) * 5} s"
+    }
+
+    private fun alDuration(): Int = (alMin.text.toString().toIntOrNull() ?: 0).coerceAtLeast(0) * 60 + (alSec.text.toString().toIntOrNull() ?: 0).coerceAtLeast(0)
+
+    private fun alStart(view: String) {
+        val s = alDuration()
+        if (s < 1) { alMsg("Bitte eine Dauer eingeben oder oben antippen.", true); return }
+        alarmApi("/api/timer/start?s=$s&view=$view")
+    }
+
+    private fun buildAlarm(): View {
+        alStatus = label("", 13f, dim)
+        alTimerStat = label("", 13f, dim).apply { gravity = Gravity.END }
+        fun numField(h: String) = EditText(this).apply {
+            hint = h
+            setHintTextColor(dim)
+            setTextColor(textCol)
+            textSize = 16f
+            inputType = InputType.TYPE_CLASS_NUMBER
+            filters = arrayOf(InputFilter.LengthFilter(4))
+            setSingleLine(true)
+            background = rounded(Color.rgb(36, 38, 54), 10)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        alMin = numField("Minuten")
+        alSec = numField("Sekunden")
+        alPauseBtn = button("Pause") {
+            val running = alJson?.optJSONObject("timer")?.optBoolean("running") ?: false
+            alarmApi(if (running) "/api/timer/pause" else "/api/timer/resume")
+        }
+        alCtlRow = row(alPauseBtn, button("+1 min") { alarmApi("/api/timer/add?s=60") }, button("Stopp") { alarmApi("/api/timer/stop") }.apply { setTextColor(warn) })
+        alCtlRow.visibility = View.GONE
+        alListBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        alSandBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        alSandLabel = label("", 13f, dim).apply { gravity = Gravity.END }
+        alSandDur = SeekBar(this).apply {
+            max = 118
+            progressTintList = ColorStateList.valueOf(accent)
+            thumbTintList = ColorStateList.valueOf(accent)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) { alSandLabel.text = "${(p + 1) * 5} s" }
+                override fun onStartTrackingTouch(sb: SeekBar?) { alTouch = true }
+                override fun onStopTrackingTouch(sb: SeekBar?) {
+                    alTouch = false
+                    alarmApi("/api/sand/set?dur=${(progress + 1) * 5}")
+                }
+            })
+        }
+        fun lp(top: Int) = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(top) }
+
+        val presets = listOf(60 to "1 min", 180 to "3 min", 300 to "5 min", 600 to "10 min", 900 to "15 min", 1800 to "30 min", 3600 to "1 h")
+        val timerCard = card(label("Timer", 16f, textCol, true))
+        timerCard.addView(alTimerStat, lp(2))
+        var pi = 0
+        while (pi < presets.size) {
+            val views = ArrayList<View>()
+            for (k in pi until minOf(pi + 4, presets.size)) views.add(chip(presets[k].second, false) { alarmApi("/api/timer/start?s=${presets[k].first}&view=sanduhr") })
+            timerCard.addView(row(*views.toTypedArray()), lp(4))
+            pi += 4
+        }
+        timerCard.addView(row(alMin, alSec), lp(8))
+        timerCard.addView(row(
+            button("Start als Sanduhr") { alStart("sanduhr") }.apply { background = rounded(accent, 12) },
+            button("Start als Zahl") { alStart("zahl") }
+        ), lp(6))
+        timerCard.addView(alCtlRow, lp(6))
+        timerCard.addView(alStatus, lp(4))
+
+        val weckerCard = card(label("Wecker", 16f, textCol, true))
+        weckerCard.addView(label("Klingelt, bis du quittierst (höchstens 5 Minuten). Ohne Wochentage klingelt er einmal.", 12f, dim), lp(4))
+        weckerCard.addView(alListBox, lp(0))
+        weckerCard.addView(row(button("Wecker hinzufügen") {
+            val arr = alJson?.optJSONArray("alarms")
+            var free = -1
+            if (arr != null) for (k in 0 until arr.length()) {
+                val a = arr.getJSONObject(k)
+                if (free < 0 && !(a.optInt("on") != 0 || a.optInt("h") != 7 || a.optInt("m") != 0 || a.optInt("days") != 0)) free = a.optInt("i")
+            }
+            if (free < 0) alMsg("Alle 8 Wecker sind belegt.", true)
+            else alarmApi("/api/alarm/set?i=$free&on=1&h=7&m=0&days=31")
+        }), lp(8))
+
+        val sandCard = card(label("Sanduhr", 16f, textCol, true))
+        sandCard.addView(label("So sieht der Sand aus. Läuft ein Timer als Sanduhr, rieselt er genau so lange.", 12f, dim), lp(4))
+        sandCard.addView(alSandBox, lp(6))
+        sandCard.addView(row(label("Dauer der Vorführung (ohne Timer)", 12f, dim), alSandLabel), lp(8))
+        sandCard.addView(alSandDur, lp(0))
+
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(24))
+            addView(timerCard)
+            addView(weckerCard)
+            addView(sandCard)
+        }
+        val back = TextView(this).apply {
+            text = "‹"
+            textSize = 34f
+            setTextColor(textCol)
+            gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(14), dp(4))
+            contentDescription = "Zurück"
+            isClickable = true
+            setOnClickListener { showAlarm(false) }
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(back, LinearLayout.LayoutParams(WRAP, WRAP))
+            addView(label("Timer und Wecker", 20f, textCol, true), LinearLayout.LayoutParams(WRAP, WRAP))
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

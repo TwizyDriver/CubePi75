@@ -30,6 +30,9 @@ struct TextFrame {
   TextFrame();
 };
 
+// Deckung (0..4) des Textes am Pixel (u,v) der Flaeche fc (siehe text_cover in clockviz.cpp)
+int face_text_cover(const FaceText &t, const TextFrame &ff, int fc, int u, int v, float scale, float tw, float th, float yoff = 0.0f);
+
 // Anzeigetafel aus einer oder zwei Textzeilen (Uhr, Wetter): Zeile 0 oben, Zeile 1 unten; Groesse passt sich der Raute der Flaeche an
 struct Sign {
   FaceText line[2];
