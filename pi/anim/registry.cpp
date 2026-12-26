@@ -54,6 +54,10 @@
 #include "art.h"
 #define HAVE_ART 1
 #endif
+#if __has_include("arcade.h")
+#include "arcade.h"
+#define HAVE_ARCADE 1
+#endif
 #if __has_include("scenes.h")
 #include "scenes.h"
 #include "scenes2.h"
@@ -175,6 +179,10 @@ std::unique_ptr<Animation> make_by_name(const char *n, const CubeLayout &l) {
   if (is("kaleidoskop")) return std::make_unique<Kaleido>(l, 7);
   if (is("moire")) return std::make_unique<Moire>(l, 7);
   if (is("chladni")) return std::make_unique<Chladni>(l, 7);
+#endif
+#ifdef HAVE_ARCADE
+  if (is("tetris")) return std::make_unique<Tetris>(l, 7);
+  if (is("pong")) return std::make_unique<Pong>(l, 7);
 #endif
 #ifdef HAVE_SCENES
   if (is("kantenlauf")) return std::make_unique<EdgeRun>(l, 7);

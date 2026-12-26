@@ -8,6 +8,7 @@
 #include "pi_layout.h"
 #include "scenes.h"
 #include "scenes2.h"
+#include "arcade.h"
 
 using namespace cube;
 static int fails = 0;
@@ -248,6 +249,56 @@ int main() {
       j.render(f);
       for (int i = 0; i < 384 * 64 * 3; i += 7) h1 = h1 * 31 + f.raw()[i];
       CHECK(h0 != h1, "Fraktal bewegt sich nicht");
+    }
+  }
+  // --- Tetris und Pong
+  {
+    const CubeLayout &L = pi_layout::blocks;
+    Inputs in;
+    {
+      Tetris t(L, 3);
+      t.set_inputs(in);
+      bool inv_ok = true, fit_ok = true;
+      // eine Flaeche wird mit Schachbrett fast voll gestellt: muss das Spiel beenden und neu starten
+      for (int y = 2; y < Tetris::kRows; y++) for (int x = 0; x < Tetris::kCols; x++) t.g_[0].b[y][x] = ((x + y) & 1) ? 2 : 0;
+      for (int i = 0; i < 60 * 120; i++) {
+        t.update(16);
+        if (i % 7 == 0)
+          for (const Tetris::Game &g : t.g_) {
+            for (int y = 0; y < Tetris::kRows; y++) {
+              int n = 0;
+              for (int x = 0; x < Tetris::kCols; x++) { if (g.b[y][x] > 7) inv_ok = false; if (g.b[y][x]) n++; }
+              if (n == Tetris::kCols && g.state == 0) inv_ok = false;   // volle Zeile muss sofort verschwinden (nur beim Blinken erlaubt)
+            }
+            if (g.active && g.state == 0 && !Tetris::fits(g.b, g.type, g.rot, g.px, g.py)) fit_ok = false;
+          }
+      }
+      printf("Tetris: %d Zeilen, %d Spiele beendet in 120 s (6 Flaechen)\n", t.total_lines(), t.total_games());
+      CHECK(inv_ok, "Tetris: Spielfeld ungueltig");
+      CHECK(fit_ok, "Tetris: aktiver Stein steckt in der Wand oder in anderen Steinen");
+      CHECK(t.total_lines() >= 30, "Tetris: zu wenige Zeilen (%d)", t.total_lines());
+      CHECK(t.g_[0].games >= 1, "Tetris: Spielende wird nicht erkannt");
+      t.render(f);
+      CHECK(mean_lum(f) > 3, "Tetris zu dunkel");
+    }
+    {
+      Pong p(L, 3);
+      p.set_inputs(in);
+      bool ok = true;
+      for (int i = 0; i < 60 * 120; i++) {
+        p.update(16);
+        for (const Pong::Game &g : p.g_) {
+          if (std::fabs(g.by) > Pong::kHalfH + 0.01f || std::fabs(g.bx) > Pong::kHalfW + 1.5f) ok = false;
+          if (std::fabs(g.pl) > Pong::kHalfH || std::fabs(g.pr) > Pong::kHalfH) ok = false;
+          if (g.sl > 9 || g.sr > 9) ok = false;
+        }
+      }
+      printf("Pong: %d Punkte, %d Treffer in 120 s (6 Flaechen)\n", p.total_points(), p.total_hits());
+      CHECK(ok, "Pong: Ball oder Schlaeger ausserhalb");
+      CHECK(p.total_points() >= 12, "Pong: zu wenige Punkte (%d)", p.total_points());
+      CHECK(p.total_hits() >= 30, "Pong: zu wenige Treffer (%d)", p.total_hits());
+      p.render(f);
+      CHECK(mean_lum(f) > 3, "Pong zu dunkel");
     }
   }
   printf(fails ? "test_scenes: %d Fehler\n" : "test_scenes ok\n", fails);

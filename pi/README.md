@@ -368,9 +368,9 @@ Der Wuerfel spricht die **native API von ESPHome** (unverschluesselt, TCP-Port 6
 - Auch ohne Home Assistant nutzbar: `/api/set?power=0` (dunkel) und `power=1` (wieder an) auf der Webseitenschnittstelle.
 - Code: `anim/haapi.*` (Protokoll, Server, Entitaeten).
 
-## 7f. Neue Szenen (seit 1.26): Kantenlauf, Wuerfeln, Tageshimmel, Wetterszene, Kamin, Unterwasser, Fraktal
+## 7f. Neue Szenen (seit 1.26): Kantenlauf, Wuerfeln, Tageshimmel, Wetterszene, Kamin, Unterwasser, Fraktal, Tetris, Pong
 
-Sieben Animationen in `anim/scenes.*` und `anim/scenes2.*` (Test `test_scenes.cpp`, Vorschaubilder mit `tools/gifgen`, Uhrzeit mit `GIF_CLOCK=<Stunde> GIF_CLKSPEED=0` festhalten):
+Neun Animationen in `anim/scenes.*`, `anim/scenes2.*` und `anim/arcade.*` (Test `test_scenes.cpp`, Vorschaubilder mit `tools/gifgen`, Uhrzeit mit `GIF_CLOCK=<Stunde> GIF_CLKSPEED=0` festhalten):
 
 - **Kantenlauf (`kantenlauf`, Licht):** Fuenf Funken laufen mit Leuchtspur ueber die zwoelf Kanten, an jeder Ecke waehlen sie zufaellig eine der beiden anderen Kanten (nie zurueck) und lassen die Ecke aufblitzen. Die Flaechenraender leuchten schwach blau. Schuetteln macht sie schneller.
 - **Wuerfeln (`wuerfeln`, Spiele):** Jede Flaeche ist eine Wuerfelseite mit Augen, gegenueberliegende Seiten ergeben 7. Schuetteln (oder von selbst alle 14 s) laesst die Seiten 2,4 s lang durchlaufen, dann bleibt eine Augenzahl stehen. Die Seite, die laut Lagesensor oben liegt, leuchtet gold und gilt als Ergebnis. Ohne Sensor zaehlt die Simulation.
@@ -379,6 +379,8 @@ Sieben Animationen in `anim/scenes.*` und `anim/scenes2.*` (Test `test_scenes.cp
 - **Kamin (`kamin`, Natur, seit 1.27):** Die Feuer-Simulation (`Fire`) mit niedrigeren Flammen, dunkleren Farben und einem Glutbett auf den unteren Flaechen, dessen Stellen unterschiedlich glimmen. Dazu steigen bis zu 14 Funken auf. Leichtes Flackern ueber alles.
 - **Unterwasser (`unterwasser`, Natur, seit 1.27):** Tiefenverlauf von hellem Tuerkis oben nach dunklem Blau unten (oben ist, wo der Lagesensor es sagt), wandernde Lichtlinien (Kaustiken) und Lichtstrahlen in der oberen Haelfte, 30 Luftblasen, die an der Haut nach oben steigen, und vier leuchtende Quallen, die pulsieren, ruckweise gleiten und Tentakelspuren ziehen.
 - **Fraktal (`fraktal`, Muster, seit 1.27):** Julia-Menge `z -> z^2 + c` auf der Kugel um den Wuerfel (stereografische Abbildung der Richtung vom Mittelpunkt, daher ohne Naht an Kanten und Ecken). `c` wandert auf dem Kreis mit Radius 0,7885 (Umlauf in rund 140 s), die Kugel dreht sich um die Raumdiagonale (rund 55 s je Umdrehung), die Farben laufen weiter. Gerechnet wird auf 32 x 32 je Flaeche alle 80 ms (48 Schritte), danach bilinear vergroessert.
+- **Tetris (`tetris`, Spiele, seit 1.28):** Jede der sechs Flaechen spielt ihr eigenes Spiel (10 x 16 Felder, Zelle 3 Pixel), aufrecht von aussen lesbar wie die Uhr. Ein Computerspieler bewertet alle Drehungen und Spalten (Gesamthoehe, Zeilen, Luecken, Unebenheit) und macht in 12 % der Zuege den zweitbesten Zug, damit ab und zu ein Spiel endet (rot blinken, dann von vorn). Volle Zeilen blinken weiss.
+- **Pong (`pong`, Spiele, seit 1.28):** Auch sechsmal, je Flaeche zwei Computerschlaeger mit unterschiedlichem Koennen (neu gewuerfelt bei jedem Aufschlag, deshalb gibt es Fehler). Der Ball wird bei jedem Treffer 5 % schneller (bis 62 Pixel/s), der Stand geht bis 9, dann beginnt er neu. Der Aufschlag geht zum Verlierer des letzten Punktes.
 
 ## 8. Echte Auffrischrate messen
 `--led-show-refresh` gibt bei jedem Durchlauf Text aus und **bremst dabei selbst** (ueber SSH deutlich): die angezeigten Hz stimmen dann nicht mit dem Betrieb ueberein. Besser:
