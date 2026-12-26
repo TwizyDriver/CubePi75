@@ -1,4 +1,5 @@
 #include "pi_web.h"
+#include <dirent.h>
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -211,6 +212,22 @@ bool valid_mac(const std::string &m) {
 }
 }  // namespace
 
+// Bluetooth-Schalter: 1 an, 0 aus (per rfkill gesperrt), -1 kein Bluetooth-Adapter (z. B. dtoverlay=disable-bt)
+static int bt_switch_state() {
+  DIR *d = opendir("/sys/class/rfkill");
+  if (!d) return -1;
+  int res = -1;
+  while (const dirent *e = readdir(d)) {
+    if (strncmp(e->d_name, "rfkill", 6) != 0) continue;
+    const std::string base = std::string("/sys/class/rfkill/") + e->d_name;
+    if (read_line_file(base + "/type") != "bluetooth") continue;
+    res = read_line_file(base + "/soft") == "1" ? 0 : 1;
+    break;
+  }
+  closedir(d);
+  return res;
+}
+
 std::string Server::pad_json() {
   const std::string dir = pad_dir_.empty() ? "/run/cube" : pad_dir_;
   bool on;
@@ -227,6 +244,7 @@ std::string Server::pad_json() {
   std::string j = std::string("{\"on\":") + (on ? "true" : "false") + ",\"name\":\"" + cube::json_escape(name.c_str()) + "\",\"held\":" + std::to_string(held) + ",\"last\":" + std::to_string(last);
   j += std::string(",\"setup\":") + (pad_script_.empty() ? "false" : "true");
   j += ",\"busy\":" + std::string(busy ? "true" : "false");
+  j += ",\"bt\":" + std::to_string(bt_switch_state());
   j += ",\"result\":\"" + cube::json_escape(res.c_str()) + "\",\"devices\":[";
   bool first = true;
   for (const auto &l : read_lines_file(dir + "/pad_list", 60)) {
@@ -248,13 +266,15 @@ std::string Server::pad_post(const std::string &body) {
   std::string act, mac;
   form_get(body, "act", act);
   form_get(body, "mac", mac);
-  if (act != "scan" && act != "pair" && act != "connect" && act != "forget" && act != "list") return fail("unbekannter Auftrag");
-  if (act != "scan" && act != "list" && !valid_mac(mac)) return fail("ungueltige Adresse");
+  const bool bt_act = act == "bt_on" || act == "bt_off";
+  if (!bt_act && act != "scan" && act != "pair" && act != "connect" && act != "forget" && act != "list") return fail("unbekannter Auftrag");
+  if (!bt_act && act != "scan" && act != "list" && !valid_mac(mac)) return fail("ungueltige Adresse");
+  if (bt_act) act = act == "bt_on" ? "bt-on" : "bt-off";
   const std::string dir = pad_dir_.empty() ? "/run/cube" : pad_dir_;
   mkdir(dir.c_str(), 0755);
   {  // sofort anzeigen, dass es losgeht (das Skript schreibt danach selbst)
     const std::string path = dir + "/pad_result", tmp = path + ".tmp";
-    const std::string txt = std::string("bezig ") + (act == "scan" ? "Suche startet ..." : "Auftrag laeuft ...") + "\n";
+    const std::string txt = std::string("bezig ") + (act == "scan" ? "Suche startet ..." : (bt_act ? "Bluetooth wird umgeschaltet ..." : "Auftrag laeuft ...")) + "\n";
     const int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) { const ssize_t w = write(fd, txt.data(), txt.size()); close(fd); if (w == (ssize_t)txt.size()) rename(tmp.c_str(), path.c_str()); }
   }
@@ -264,7 +284,7 @@ std::string Server::pad_post(const std::string &body) {
     const int dn = open("/dev/null", O_RDWR);
     if (dn >= 0) { dup2(dn, 0); dup2(dn, 1); dup2(dn, 2); }
     const std::string env = "--setenv=CUBE_PAD_DIR=" + dir;
-    if (act == "scan" || act == "list")
+    if (act == "scan" || act == "list" || bt_act)
       execlp("systemd-run", "systemd-run", "--unit=cube-pad", "--collect", "--no-block", "--quiet", env.c_str(), "/bin/bash", pad_script_.c_str(), act.c_str(), (char *)nullptr);
     else
       execlp("systemd-run", "systemd-run", "--unit=cube-pad", "--collect", "--no-block", "--quiet", env.c_str(), "/bin/bash", pad_script_.c_str(), act.c_str(), mac.c_str(), (char *)nullptr);
@@ -595,7 +615,7 @@ void Server::handle(int cfd) {
   } else if (r.path == "/api/pad" && r.method == "GET") {
     send_all(cfd, reply("200 OK", kJson, pad_json()));
   } else if (r.path == "/api/pad" && r.method == "POST") {
-    send_all(cfd, reply("200 OK", kJson, pad_post(body)));
+    send_all(cfd, reply("200 OK", kJson, pad_post(body.empty() ? r.query : body)));   // auch per ?act=... (App)
   } else if (r.path == "/firmware" && r.method == "GET") {
     send_all(cfd, reply("200 OK", "text/html; charset=utf-8", kFwPage));
   } else if (r.path == "/api/fw" && r.method == "GET") {

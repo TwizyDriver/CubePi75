@@ -30,11 +30,19 @@ li{margin:3px 0}
 .keys{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .keys span{min-width:44px;text-align:center;padding:4px 8px;border-radius:8px;background:#222a35;color:var(--mut);font-size:13px}
 .keys span.d{background:var(--on);color:#fff}
+.sw{position:relative;width:54px;height:32px;flex:none}
+.sw input{opacity:0;width:100%;height:100%;margin:0;position:absolute;z-index:1}
+.sw span{position:absolute;inset:0;border-radius:16px;background:#3a4452;transition:.15s}
+.sw span:after{content:'';position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:.15s}
+.sw input:checked+span{background:var(--on)}
+.sw input:checked+span:after{left:25px}
+.sw input:disabled+span{opacity:.5}
 </style></head><body>
 <p><a href="/">&larr; zurück</a></p>
 <div class="card"><div id="st">…</div><div id="info"></div>
 <div class="keys" id="keys"></div>
 <div id="last" class="s" style="color:var(--mut);font-size:13px;margin-top:6px"></div></div>
+<div class="card" style="display:flex;align-items:center;gap:12px"><div style="flex:1"><div style="font-weight:650">Bluetooth</div><div id="btinfo" style="color:var(--mut);font-size:14px">…</div></div><label class="sw"><input type="checkbox" id="bt" disabled><span></span></label></div>
 <h1>Controller koppeln</h1>
 <div class="card">
 <ol>
@@ -50,7 +58,7 @@ li{margin:3px 0}
 <div class="card" style="color:var(--mut);font-size:14px">In den Spielen steuert das Steuerkreuz (oder der linke Stick), die großen Tasten sind die Aktionen, <b>L/R</b> wechselt die Fläche, <b>Start</b> schaltet die nächste Animation, <b>Select</b> die vorige.</div>
 <script>
 var $=function(i){return document.getElementById(i)};
-var showAll=false,last=null;
+var showAll=false,last=null,btUntil=0;
 var KEYS=[[1,"unten"],[2,"rechts"],[4,"oben"],[8,"links"],[16,"L"],[32,"R"],[64,"Start"],[128,"Select"],[256,"◀"],[512,"▶"],[1024,"▲"],[2048,"▼"]];
 function api(act,mac){
   var b="act="+act+(mac?"&mac="+encodeURIComponent(mac):"");
@@ -70,7 +78,10 @@ function render(j){
   var r=j.result||"",w=r.split(" ")[0],t=r.substring(w.length+1);
   $("res").className=w==="ok"?"ok":(w==="fehler"?"bad":"run");
   $("res").textContent=t;
-  $("scan").disabled=j.busy||!j.setup;
+  if(Date.now()>btUntil||!j.busy){$("bt").checked=j.bt===1}
+  $("bt").disabled=j.bt<0||j.busy||!j.setup;
+  $("btinfo").textContent=j.bt<0?"Kein Bluetooth-Adapter im Pi (config.txt: dtoverlay=disable-bt entfernen)":(j.bt===1?"eingeschaltet":"ausgeschaltet – Controller und Koppeln gehen erst nach dem Einschalten");
+  $("scan").disabled=j.busy||!j.setup||j.bt!==1;
   var d=$("devs");d.innerHTML="";
   var n=0,hid=0;
   j.devices.forEach(function(v){
@@ -89,6 +100,7 @@ function render(j){
 }
 $("oth").onclick=function(){showAll=true;if(last)render(last)};
 $("scan").onclick=function(){api("scan")};
+$("bt").onchange=function(){btUntil=Date.now()+8000;api(this.checked?"bt_on":"bt_off")};
 function poll(){
   var x=new XMLHttpRequest();x.open("GET","/api/pad");
   x.onload=function(){try{render(JSON.parse(x.responseText))}catch(e){}};

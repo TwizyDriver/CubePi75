@@ -19,7 +19,8 @@ class Tetris : public InputAnimation {
   void update(uint32_t dt_ms) override;
   void render(Frame &f) override;
 
-  static constexpr int kCols = 10, kRows = 16;
+  static constexpr int kCols = 10, kRows = 20;   // klassisches Feld, Zelle 2 Pixel
+  static constexpr float kCell = 2.0f, kFieldX = -8.0f;   // Zellgroesse in Pixeln, Feldmitte (X) links von der Flaechenmitte: rechts daneben Level und Punkte
   static constexpr float kTick = 0.06f, kFlashS = 0.35f, kOverS = 1.2f;
   struct Game {
     uint8_t b[kRows][kCols] = {};   // 0 leer, 1..7 Steinart + 1
@@ -29,11 +30,15 @@ class Tetris : public InputAnimation {
     int bag[7] = {}, bag_i = 7;
     float tick = 0, state_t = 0;
     int state = 0;                  // 0 Spiel, 1 Zeilen blinken, 2 Spielende
-    uint16_t full = 0;              // blinkende Zeilen (Bit je Zeile)
-    int lines = 0, games = 0, pieces = 0;
+    uint32_t full = 0;              // blinkende Zeilen (Bit je Zeile)
+    int lines = 0, games = 0, pieces = 0;   // lines/games zaehlen ueber alle Spiele (Tests)
+    int score = 0, game_lines = 0;          // Punkte und Zeilen des laufenden Spiels (beides bei neuem Spiel auf 0)
     uint32_t rng = 1;
   };
   Game g_[6];
+  static int level(const Game &g) { return g.game_lines / 10 + 1; }   // alle 10 Zeilen ein Level, ab 1
+  static int points_for(int lines, int level) { static const int t[5] = {0, 40, 100, 300, 1200}; return t[lines < 0 ? 0 : (lines > 4 ? 4 : lines)] * level; }
+  int total_score() const { int n = 0; for (const Game &g : g_) n += g.score; return n; }
   int total_lines() const { int n = 0; for (const Game &g : g_) n += g.lines; return n; }
   int total_games() const { int n = 0; for (const Game &g : g_) n += g.games; return n; }
 

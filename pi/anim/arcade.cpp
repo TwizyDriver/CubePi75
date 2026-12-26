@@ -148,7 +148,7 @@ void Tetris::lock(Game &g) {
   for (int y = 0; y < kRows; y++) {
     bool full = true;
     for (int x = 0; x < kCols; x++) if (!g.b[y][x]) { full = false; break; }
-    if (full) g.full |= (uint16_t)(1u << y);
+    if (full) g.full |= (1u << y);
   }
   if (g.full) { g.state = 1; g.state_t = 0; }
 }
@@ -166,6 +166,38 @@ void Tetris::step(Game &g) {
   if (fits(g.b, g.type, g.rot, g.px, g.py + 1)) g.py++;
   else lock(g);
 }
+
+namespace {
+// Ziffern 3 x 5, Zeile oben zuerst, Bit 2 = links
+const uint8_t kDigit[10][5] = {{7, 5, 5, 5, 7}, {2, 6, 2, 2, 7}, {7, 1, 7, 4, 7}, {7, 1, 7, 1, 7}, {5, 5, 7, 1, 1},
+                               {7, 4, 7, 1, 7}, {7, 4, 7, 5, 7}, {7, 1, 1, 1, 1}, {7, 5, 7, 5, 7}, {7, 5, 7, 1, 7}};
+// Deckung der Ziffer d am Punkt (x, y) relativ zu ihrer Mitte, Punktgroesse s
+bool digit_on(int d, float x, float y, float s) {
+  const float fx = x / s + 1.5f, fy = y / s + 2.5f;
+  if (fx < 0 || fx >= 3 || fy < 0 || fy >= 5) return false;
+  return (kDigit[d][(int)fy] >> (2 - (int)fx)) & 1;
+}
+// Grossbuchstaben fuer die Beschriftung (3 x 5, wie die Ziffern)
+bool letter_on(char ch, float x, float y, float s) {
+  static const uint8_t L[5] = {4, 4, 4, 4, 7}, V[5] = {5, 5, 5, 5, 2}, S[5] = {7, 4, 7, 1, 7}, C[5] = {7, 4, 4, 4, 7};
+  const uint8_t *g = ch == 'L' ? L : (ch == 'V' ? V : (ch == 'S' ? S : C));
+  const float fx = x / s + 1.5f, fy = y / s + 2.5f;
+  if (fx < 0 || fx >= 3 || fy < 0 || fy >= 5) return false;
+  return (g[(int)fy] >> (2 - (int)fx)) & 1;
+}
+// Zahl linksbuendig ab x0, vertikal um yc; Ziffernabstand 4 * s
+bool number_on(int v, float x, float y, float x0, float yc, float s) {
+  if (v < 0) v = 0;
+  if (v > 999999) v = 999999;
+  int d[7], n = 0;
+  do { d[n++] = v % 10; v /= 10; } while (v && n < 7);
+  const float pitch = 4.0f * s;
+  const float k = (x - x0) / pitch;
+  if (k < 0 || k >= n) return false;
+  const int i = (int)k;   // von links
+  return digit_on(d[n - 1 - i], x - (x0 + (i + 0.5f) * pitch), y - yc, s);
+}
+}  // namespace
 
 // Spielerflaeche: Steuerkreuz schiebt (gehalten wiederholt es), unten laesst schneller fallen, Haupttaste oder oben dreht, Zweittaste laesst fallen.
 // Die Fallgeschwindigkeit steigt mit den geloeschten Zeilen.
@@ -192,17 +224,18 @@ void Tetris::human_step(Game &g, float dt) {
     for (int k : {0, -1, 1, -2, 2})
       if (fits(g.b, g.type, nr, g.px + k, g.py)) { g.rot = nr; g.px += k; break; }
   }
-  if (pr & kPadSide) {   // sofort fallen lassen
-    while (fits(g.b, g.type, g.rot, g.px, g.py + 1)) g.py++;
+  if (pr & kPadSide) {   // sofort fallen lassen: 2 Punkte je Zeile
+    while (fits(g.b, g.type, g.rot, g.px, g.py + 1)) { g.py++; g.score += 2; }
     lock(g);
     return;
   }
-  const float interval = (held & kPadDown) ? 0.04f : std::max(0.10f, 0.55f - 0.03f * (float)g.lines);
+  const bool soft = (held & kPadDown) != 0;
+  const float interval = soft ? 0.04f : std::max(0.07f, 0.55f - 0.045f * (float)(level(g) - 1));
   grav_ += dt;
   int guard = 0;
   while (grav_ >= interval && guard++ < 6 && g.state == 0 && g.active) {
     grav_ -= interval;
-    if (fits(g.b, g.type, g.rot, g.px, g.py + 1)) g.py++;
+    if (fits(g.b, g.type, g.rot, g.px, g.py + 1)) { g.py++; if (soft) g.score++; }   // schneller fallen: 1 Punkt je Zeile
     else { lock(g); break; }
   }
 }
@@ -235,7 +268,8 @@ void Tetris::update(uint32_t dt_ms) {
       if (human) { human_step(g, dt); continue; }
       g.tick += dt;
       int guard = 0;
-      while (g.tick >= kTick && guard++ < 4 && g.state == 0) { g.tick -= kTick; step(g); }
+      const float tk = std::max(0.025f, kTick * (1.0f - 0.07f * (float)(level(g) - 1)));   // Computerspieler wird mit dem Level schneller
+      while (g.tick >= tk && guard++ < 4 && g.state == 0) { g.tick -= tk; step(g); }
     } else if (g.state == 1) {
       g.state_t += dt;
       if (g.state_t >= kFlashS) {
@@ -246,7 +280,9 @@ void Tetris::update(uint32_t dt_ms) {
           dst--;
         }
         for (int y = dst; y >= 0; y--) std::memset(g.b[y], 0, kCols);
+        g.score += points_for(n, level(g));
         g.lines += n;
+        g.game_lines += n;
         g.full = 0;
         g.state = 0;
         g.tick = 0;
@@ -255,6 +291,7 @@ void Tetris::update(uint32_t dt_ms) {
       g.state_t += dt;
       if (g.state_t >= kOverS) {
         std::memset(g.b, 0, sizeof g.b);
+        g.score = g.game_lines = 0;
         g.games++;
         g.state = 0;
         g.active = false;
@@ -281,29 +318,41 @@ void Tetris::render(Frame &f) {
     }
     const PanelMap &m = pm_[fc];
     const float ox = ff_.ox[fc], ax = ff_.ax[fc], bx = ff_.bx[fc], oy = ff_.oy[fc], ay = ff_.ay[fc], by = ff_.by[fc];
-    const float hw = kCols * 1.5f, hh = kRows * 1.5f;    // Halbbreite/-hoehe des Feldes in Pixeln (Zelle = 3 Pixel)
+    const float hw = kCols * kCell * 0.5f, hh = kRows * kCell * 0.5f;    // Halbbreite/-hoehe des Feldes in Pixeln
+    const int lv = level(g), sc = g.score;
     SKIN_FACE_LOOP(m, {
       const float X = ox + ax * u + bx * v, Y = oy + ay * u + by * v;
       int r = 3 + (int)((Y + 45.0f) * 0.05f), gg = 4 + (int)((Y + 45.0f) * 0.07f), b = 10 + (int)((Y + 45.0f) * 0.12f);
-      const float fx = X + hw, fy = Y + hh;
-      if (fx >= 0 && fx < kCols * 3 && fy >= 0 && fy < kRows * 3) {
-        const int cx = (int)(fx / 3.0f), cy = (int)(fy / 3.0f);
-        const float lx = fx - cx * 3.0f, ly = fy - cy * 3.0f;
+      const float fx = X - kFieldX + hw, fy = Y + hh;
+      if (fx >= 0 && fx < kCols * kCell && fy >= 0 && fy < kRows * kCell) {
+        const int cx = (int)(fx / kCell), cy = (int)(fy / kCell);
+        const float lx = fx - cx * kCell, ly = fy - cy * kCell;
         const uint8_t cell = grid[cy][cx];
         if (cell == 0) {
           r = 6; gg = 8; b = 18;
-          if (lx < 0.7f || ly < 0.7f) { r = 11; gg = 15; b = 30; }
+          if (lx < 0.5f || ly < 0.5f) { r = 11; gg = 15; b = 30; }
         } else {
           const uint8_t *c = kPieceRgb[cell - 1];
           r = c[0]; gg = c[1]; b = c[2];
           if (g.state == 1 && (g.full & (1u << cy))) { if (blink) { r = gg = b = 255; } else { r >>= 2; gg >>= 2; b >>= 2; } }
           else if (g.state == 2) { r = std::min(255, r * 5 / 4); gg = gg * 2 / 5; b = b * 2 / 5; if (blink) { r >>= 1; } }
-          else if (lx < 1.0f || ly < 1.0f) { r = std::min(255, r * 5 / 4 + 30); gg = std::min(255, gg * 5 / 4 + 30); b = std::min(255, b * 5 / 4 + 30); }
-          else if (lx >= 2.0f || ly >= 2.0f) { r = r * 7 / 10; gg = gg * 7 / 10; b = b * 7 / 10; }
+          else if (lx < 0.8f || ly < 0.8f) { r = std::min(255, r * 5 / 4 + 30); gg = std::min(255, gg * 5 / 4 + 30); b = std::min(255, b * 5 / 4 + 30); }
+          else if (lx >= kCell - 0.6f || ly >= kCell - 0.6f) { r = r * 7 / 10; gg = gg * 7 / 10; b = b * 7 / 10; }
         }
-      } else if (fx > -1.6f && fx < kCols * 3 + 1.6f && fy > -1.6f && fy < kRows * 3 + 1.6f) {
+      } else if (fx > -1.3f && fx < kCols * kCell + 1.3f && fy > -1.3f && fy < kRows * kCell + 1.3f) {
         r = 85; gg = 95; b = 130;   // Rahmen
         if (in_.pad_on && fc == human_) { r = 255; gg = 190; b = 60; }   // Spielerflaeche: goldener Rahmen
+      }
+      // Level und Punkte rechts neben dem Feld (Ziffern 3 x 5, Abstand 4 * 1,2)
+      {
+        const float tx = X - 4.0f;
+        if (tx > -1.0f && tx < 27.0f) {
+          const float s = 1.2f;
+          if (letter_on('L', tx - 1.5f * 1.0f, Y + 15.0f, 1.0f) || letter_on('V', tx - 5.0f, Y + 15.0f, 1.0f)) { r = 120; gg = 135; b = 175; }
+          if (number_on(lv, tx, Y + 8.0f, 0.0f, 0.0f, s)) { r = 110; gg = 225; b = 255; }
+          if (letter_on('S', tx - 1.5f, Y - 4.0f, 1.0f) || letter_on('C', tx - 5.0f, Y - 4.0f, 1.0f)) { r = 120; gg = 135; b = 175; }
+          if (number_on(sc, tx, Y - 11.0f, 0.0f, 0.0f, s)) { r = 255; gg = 205; b = 90; }
+        }
       }
       p[0] = clamp8i(r); p[1] = clamp8i(gg); p[2] = clamp8i(b);
     });
@@ -312,17 +361,6 @@ void Tetris::render(Frame &f) {
 
 // ------------------------------------------------------------------ Pong
 
-namespace {
-// Ziffern 3 x 5, Zeile oben zuerst, Bit 2 = links
-const uint8_t kDigit[10][5] = {{7, 5, 5, 5, 7}, {2, 6, 2, 2, 7}, {7, 1, 7, 4, 7}, {7, 1, 7, 1, 7}, {5, 5, 7, 1, 1},
-                               {7, 4, 7, 1, 7}, {7, 4, 7, 5, 7}, {7, 1, 1, 1, 1}, {7, 5, 7, 5, 7}, {7, 5, 7, 1, 7}};
-// Deckung der Ziffer d am Punkt (x, y) relativ zu ihrer Mitte, Punktgroesse s
-bool digit_on(int d, float x, float y, float s) {
-  const float fx = x / s + 1.5f, fy = y / s + 2.5f;
-  if (fx < 0 || fx >= 3 || fy < 0 || fy >= 5) return false;
-  return (kDigit[d][(int)fy] >> (2 - (int)fx)) & 1;
-}
-}  // namespace
 
 Pong::Pong(const CubeLayout &layout, uint32_t seed) {
   make_panel_maps(layout, pm_);

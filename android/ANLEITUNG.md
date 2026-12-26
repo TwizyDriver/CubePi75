@@ -107,3 +107,4 @@ Dasselbe geht im Browser unter `http://Cube75.local/firmware`. Die erste Version
 - Die Spiele (Pac-Man, Schlange, Tron, Tetris, Pong, Würfeln, Zauberwürfel) werden nicht mehr durch Kippen gesteuert, sondern mit einem Bluetooth-Controller (z. B. 8BitDo SN30 Pro). Ohne Controller spielen sie von selbst.
 - Auf der Hauptseite gibt es die Karte „Controller (Bluetooth)“ mit dem Knopf „Controller koppeln“. Er öffnet die Seite des Würfels im Browser des Handys; dort wird gesucht, gekoppelt und live gezeigt, welche Tasten ankommen.
 - Der Lagesensor bleibt für alle anderen Animationen in Betrieb.
+- Ab Version 1.23 (Firmware 1.32) gibt es in dieser Karte einen Schalter „Bluetooth am Würfel“. Aus = Bluetooth des Pi ist gesperrt (Controller getrennt, Koppeln geht nicht); der Zustand bleibt auch nach einem Neustart. Derselbe Schalter steht oben auf der Controller-Seite.

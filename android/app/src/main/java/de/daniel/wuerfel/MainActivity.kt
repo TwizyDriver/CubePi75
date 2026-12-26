@@ -144,6 +144,9 @@ class MainActivity : Activity() {
     private lateinit var alarmView: View
     private lateinit var alarmCard: LinearLayout
     private lateinit var padCard: LinearLayout
+    private lateinit var padBtSwitch: Switch
+    private var padBtGuard = false
+    private var padBtUntil = 0L
     private lateinit var alarmSummary: TextView
     private lateinit var ringBar: LinearLayout
     private lateinit var ringText: TextView
@@ -618,6 +621,13 @@ class MainActivity : Activity() {
         alarmCard.visibility = View.GONE
         padCard = card(label("Controller (Bluetooth)", 16f, textCol, true),
             label("Für die Spiele (Pac-Man, Schlange, Tron, Tetris, Pong, Würfeln, Zauberwürfel). Ohne Controller spielen sie von selbst. Koppeln geht auf der Web-Seite des Würfels.", 13f, dim))
+        padBtSwitch = Switch(this).apply {
+            text = "Bluetooth am Würfel"
+            setTextColor(textCol)
+            isEnabled = false
+            setOnCheckedChangeListener { _, on -> if (!padBtGuard) setPadBluetooth(on) }
+        }
+        padCard.addView(padBtSwitch, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         padCard.addView(row(button("Controller koppeln  ›") { openPadPage() }), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         padCard.visibility = View.GONE
         ringText = label("", 16f, Color.WHITE, true)
@@ -1218,6 +1228,37 @@ class MainActivity : Activity() {
             }.apply { background = rounded(accent, 12) }, lp(8))
         }
         updCard.visibility = if (any) View.VISIBLE else View.GONE
+    }
+
+    /** Bluetooth-Schalter: Zustand vom Würfel holen (1 an, 0 aus, -1 kein Adapter). */
+    private fun loadPadBluetooth() {
+        val h = host ?: return
+        io.execute {
+            val js = try { JSONObject(httpGet(h, "/api/pad", 2000) ?: return@execute) } catch (e: Exception) { return@execute }
+            if (!js.has("bt")) return@execute   // ältere Firmware
+            val bt = js.optInt("bt", -1)
+            val busy = js.optBoolean("busy", false)
+            ui.post {
+                if (System.currentTimeMillis() < padBtUntil && busy) return@post
+                padBtGuard = true
+                padBtSwitch.isChecked = bt == 1
+                padBtSwitch.isEnabled = bt >= 0 && !busy
+                padBtSwitch.text = when (bt) { 1 -> "Bluetooth am Würfel: an"; 0 -> "Bluetooth am Würfel: aus"; else -> "Bluetooth: kein Adapter im Pi" }
+                padBtGuard = false
+            }
+        }
+    }
+
+    private fun setPadBluetooth(on: Boolean) {
+        padBtUntil = System.currentTimeMillis() + 8000
+        padBtSwitch.isEnabled = false
+        io.execute {
+            val r = api("POST", "/api/pad?act=${if (on) "bt_on" else "bt_off"}")
+            ui.post {
+                if (r.first == null) Toast.makeText(this, r.second ?: "Fehler", Toast.LENGTH_LONG).show()
+                ui.postDelayed({ loadPadBluetooth() }, 2500)
+            }
+        }
     }
 
     /** Die Kopplungsseite des Würfels (Seite /controller) im Browser des Handys öffnen. */
@@ -2753,6 +2794,7 @@ class MainActivity : Activity() {
     private val alarmPoll = object : Runnable {
         override fun run() {
             if (host != null && !alTouch) loadAlarm(true)
+            if (host != null && padCard.visibility == View.VISIBLE) loadPadBluetooth()
             ui.postDelayed(this, if (alarmView.visibility == View.VISIBLE) 1000L else 3000L)
         }
     }

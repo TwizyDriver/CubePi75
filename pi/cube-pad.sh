@@ -6,6 +6,7 @@
 #   cube-pad.sh connect AA:BB:... bereits gekoppelten Controller verbinden
 #   cube-pad.sh forget AA:BB:...  Kopplung loeschen
 #   cube-pad.sh list              nur die Liste auffrischen
+#   cube-pad.sh bt-on | bt-off    Bluetooth des Pi ein- bzw. ausschalten (Schalter auf der Seite und in der App; bleibt nach Neustart)
 # Ergebnis fuer pi_cube: $CUBE_PAD_DIR (Standard /run/cube): pad_result (erstes Wort bezig | ok | fehler) und pad_list
 # (je Zeile: MAC <TAB> Name <TAB> gekoppelt 0/1 <TAB> verbunden 0/1 <TAB> Controller 0/1).
 # Voraussetzung: sudo apt install bluez (bei Raspberry Pi OS meist schon da).
@@ -30,9 +31,25 @@ if ! command -v "$BTCTL" >/dev/null 2>&1; then
 fi
 case "$CMD" in
   pair|connect|forget) printf '%s' "$MAC" | grep -qE '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$' || { set_result "fehler ungueltige Adresse"; exit 1; } ;;
-  scan|list) ;;
+  scan|list|bt-on|bt-off) ;;
   *) set_result "fehler unbekannter Auftrag"; exit 1 ;;
 esac
+
+# Schalter: Bluetooth aus = Adapter ausschalten und per rfkill sperren (die Sperre merkt sich der Pi ueber Neustarts)
+if [ "$CMD" = bt-off ]; then
+  "$BTCTL" power off >/dev/null 2>&1
+  rfkill block bluetooth 2>/dev/null
+  log "bluetooth aus"
+  set_result "ok Bluetooth ausgeschaltet"
+  exit 0
+fi
+if [ "$CMD" != bt-on ]; then
+  # alle anderen Auftraege brauchen eingeschaltetes Bluetooth (nicht still selbst einschalten: der Schalter gilt)
+  if rfkill list bluetooth 2>/dev/null | grep -q 'Soft blocked: yes'; then
+    [ "$CMD" = list ] || set_result "fehler Bluetooth ist ausgeschaltet. Oben den Schalter einschalten."
+    exit 1
+  fi
+fi
 
 # Bluetooth einschalten (rfkill, Dienst, Adapter)
 rfkill unblock bluetooth 2>/dev/null
@@ -43,6 +60,7 @@ if ! "$BTCTL" show 2>/dev/null | grep -q 'Powered:'; then
   exit 1
 fi
 "$BTCTL" power on >/dev/null 2>&1
+if [ "$CMD" = bt-on ]; then log "bluetooth an"; set_result "ok Bluetooth eingeschaltet"; exit 0; fi
 
 refresh_list() {   # alle dem Adapter bekannten Geraete mit Namen
   : >"$LIST.tmp"

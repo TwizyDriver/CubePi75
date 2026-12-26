@@ -169,6 +169,22 @@ int main() {
       if (g.active && g.state == 0 && !Tetris::fits(g.b, g.type, g.rot, g.px, g.py)) fit = false;
     }
     CHECK(fit, "Spielerstein steckt in der Wand");
+    // Punkte und Level: Tabelle, Level alle 10 Zeilen, Punkte kommen beim Zeilenloeschen dazu
+    CHECK(Tetris::points_for(1, 1) == 40 && Tetris::points_for(4, 3) == 3600, "Punktetabelle");
+    {
+      Tetris::Game q;
+      q.game_lines = 9; CHECK(Tetris::level(q) == 1, "Level 1 bei 9 Zeilen");
+      q.game_lines = 10; CHECK(Tetris::level(q) == 2, "Level 2 bei 10 Zeilen");
+      Tetris t2(L, 9);
+      Inputs none;
+      t2.set_inputs(none);
+      for (int i = 0; i < 60 * 60; i++) t2.update(16);
+      int pts = t2.total_score();
+      CHECK(t2.total_lines() > 10 && (pts > 0 || t2.total_games() > 0), "Computerspieler sammelt Punkte (%d)", pts);
+      bool lv_ok = true;
+      for (const Tetris::Game &gg : t2.g_) if (gg.game_lines > gg.lines || gg.score < 0) lv_ok = false;
+      CHECK(lv_ok, "Zeilenzaehler des laufenden Spiels groesser als Gesamtzahl");
+    }
     // Controller weg: Computer uebernimmt die Flaeche wieder
     in.pad_on = false; t.set_inputs(in);
     const int lines0 = t.total_lines();
