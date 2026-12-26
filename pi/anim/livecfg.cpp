@@ -55,7 +55,7 @@ std::string LiveCfg::text_locked() const {
   s += "wetter_ort=" + w_.place + "\n";
   std::snprintf(b, sizeof b, "wetter_breite=%.5f\nwetter_laenge=%.5f\nwetter_ort_gesetzt=%d\n", w_.lat, w_.lon, w_.has_place ? 1 : 0);
   s += b;
-  std::snprintf(b, sizeof b, "wetter_minmax=%d\nwetter_regen=%d\nwetter_wind=%d\nwetter_seite_s=%d\nwetter_abruf_min=%d\n", w_.minmax ? 1 : 0, w_.rain ? 1 : 0, w_.wind ? 1 : 0, w_.page_s, w_.refresh_min);
+  std::snprintf(b, sizeof b, "wetter_minmax=%d\nwetter_regen=%d\nwetter_wind=%d\nwetter_morgen=%d\nwetter_seite_s=%d\nwetter_abruf_min=%d\n", w_.minmax ? 1 : 0, w_.rain ? 1 : 0, w_.wind ? 1 : 0, w_.tomorrow ? 1 : 0, w_.page_s, w_.refresh_min);
   s += b;
   std::snprintf(b, sizeof b, "uhr_seiten=%d\nuhr_seite_s=%d\nuhr_uebergang=%d\n", c_.pages, c_.page_s, c_.fx);
   s += b;
@@ -84,6 +84,7 @@ void LiveCfg::parse(const std::string &text) {
     else if (k == "wetter_minmax") w.minmax = n != 0;
     else if (k == "wetter_regen") w.rain = n != 0;
     else if (k == "wetter_wind") w.wind = n != 0;
+    else if (k == "wetter_morgen") w.tomorrow = n != 0;
     else if (k == "wetter_seite_s") w.page_s = (int)n;
     else if (k == "wetter_abruf_min") w.refresh_min = (int)n;
     else if (k == "uhr_seiten") c.pages = (int)n;

@@ -25,6 +25,7 @@ int main() {
   Inputs in;
   in.clock_s = 10 * 3600 + 8 * 60;
   in.date_wd = 5; in.date_d = 26; in.date_m = 12;
+  in.tom_ok = true; in.tom_scene = 2; in.tom_min = 1.2f; in.tom_max = 7.6f; in.tom_rain = 40;
   in.weather_ok = true; in.temp_out = 3.4f; in.temp_min = -0.8f; in.temp_max = 5.2f; in.rain_pct = 72; in.wind_kmh = 18; in.wind_deg = 247; in.weather = 2;
   Frame f;
   // --- Uhr
@@ -67,11 +68,11 @@ int main() {
     WeatherCfg w; w.page_s = 3; w.minmax = true; w.rain = true; w.wind = true;
     live_cfg().set_weather(w);
     WeatherViz v(pi_layout::blocks, 7);
-    bool seen[4] = {false, false, false, false};
+    bool seen[5] = {false, false, false, false, false};
     for (int i = 0; i < 60 * 30; i++) { v.set_inputs(in); v.update(16); v.render(f); seen[v.page()] = true; }
-    CHECK(seen[0] && seen[1] && seen[2] && seen[3], "Wetter: alle vier Seiten (%d%d%d%d)", seen[0], seen[1], seen[2], seen[3]);
+    CHECK(seen[0] && seen[1] && seen[2] && seen[3] && seen[4], "Wetter: alle fuenf Seiten (%d%d%d%d%d)", seen[0], seen[1], seen[2], seen[3], seen[4]);
     CHECK(lit(f) > 0, "Wetter leuchtet");
-    w.minmax = false; w.rain = false; w.wind = false;
+    w.minmax = false; w.rain = false; w.wind = false; w.tomorrow = false;
     live_cfg().set_weather(w);
     WeatherViz v2(pi_layout::blocks, 7);
     bool other = false;
@@ -89,18 +90,19 @@ int main() {
     // Texte der Seiten
     WeatherCfg w2; w2.page_s = 3; live_cfg().set_weather(w2);
     WeatherViz v4(pi_layout::blocks, 7);
-    char seen_txt[4][32] = {"", "", "", ""};
+    char seen_txt[5][32] = {"", "", "", "", ""};
     for (int i = 0; i < 60 * 30; i++) {
       v4.set_inputs(in); v4.update(16); v4.render(f);
       snprintf(seen_txt[v4.page()], 32, "%s|%s", v4.sign().txt[0], v4.sign().n > 1 ? v4.sign().txt[1] : "");
     }
-    printf("Wetterseiten: %s ; %s ; %s ; %s\n", seen_txt[0], seen_txt[1], seen_txt[2], seen_txt[3]);
+    printf("Wetterseiten: %s ; %s ; %s ; %s ; %s\n", seen_txt[0], seen_txt[1], seen_txt[2], seen_txt[3], seen_txt[4]);
+    CHECK(strstr(seen_txt[4], "1o/8o") != nullptr && strstr(seen_txt[4], "MORGEN 40%") != nullptr, "Morgen: %s", seen_txt[4]);
     CHECK(strstr(seen_txt[1], "-1o/5o") != nullptr, "Tief/Hoch gerundet: %s", seen_txt[1]);
     CHECK(strstr(seen_txt[2], "72%") != nullptr, "Regen: %s", seen_txt[2]);
     CHECK(strstr(seen_txt[3], "WIND SW") != nullptr && strstr(seen_txt[3], "18 KMH") != nullptr, "Wind: %s", seen_txt[3]);
     {
       // Symbol: je Wetterlage sichtbar und verschieden; nur auf der Temperaturseite
-      WeatherCfg w3; w3.minmax = w3.rain = w3.wind = false; live_cfg().set_weather(w3);
+      WeatherCfg w3; w3.minmax = w3.rain = w3.wind = w3.tomorrow = false; live_cfg().set_weather(w3);
       long sum[6];
       for (int sc = 0; sc < 6; sc++) {
         Inputs i2 = in; i2.weather = sc;
@@ -114,6 +116,40 @@ int main() {
       CHECK(same == 0, "alle sechs Bilder unterscheiden sich");
     }
     CHECK(strstr(seen_txt[0], "3oC") != nullptr, "Temperatur: %s", seen_txt[0]);
+    {
+      // Symbole der Zusatzseiten: Thermometer, Tropfen, Wind, Morgen (Wetterlage von morgen) - jeweils sichtbar und verschieden
+      WeatherCfg w4; w4.page_s = 3; live_cfg().set_weather(w4);
+      WeatherViz v6(pi_layout::blocks, 7);
+      long pic[5] = {0, 0, 0, 0, 0};
+      int kind[5] = {-9, -9, -9, -9, -9};
+      for (int i = 0; i < 60 * 30; i++) {
+        v6.set_inputs(in); v6.update(16); v6.render(f);
+        if (i % 5 == 0 && v6.page() > 0 && v6.page() < 5 && v6.icon()) { pic[v6.page()] = lit(f); kind[v6.page()] = v6.icon_kind(); }
+      }
+      CHECK(kind[1] == 10 && kind[2] == 11 && kind[3] == 12 && kind[4] == 2, "Symbolarten %d %d %d %d", kind[1], kind[2], kind[3], kind[4]);
+      CHECK(pic[1] > 0 && pic[2] > 0 && pic[3] > 0 && pic[4] > 0, "Bilder der Zusatzseiten leuchten");
+      // ohne Vorhersage fuer morgen entfaellt die Morgen-Seite
+      Inputs notom = in; notom.tom_ok = false;
+      WeatherViz v7(pi_layout::blocks, 7);
+      bool four = false;
+      for (int i = 0; i < 60 * 30; i++) { v7.set_inputs(notom); v7.update(16); v7.render(f); if (v7.page() == 4) four = true; }
+      CHECK(!four, "ohne Morgen-Daten keine Morgen-Seite");
+    }
+    {
+      // Digitaluhr: Temperaturseite mit Wettersymbol (Bild mit Symbol ist heller als ohne Wetterdaten fuer das Symbol, Wetterlagen unterscheiden sich)
+      ClockCfg c; c.pages = ClockCfg::kTemp; c.page_s = 3; c.fx = 0; live_cfg().set_clock(c);
+      long sum[6];
+      for (int sc = 0; sc < 6; sc++) {
+        Inputs i2 = in; i2.weather = sc;
+        DigitalClock dc(pi_layout::blocks);
+        for (int i = 0; i < 120; i++) { dc.set_inputs(i2); dc.update(16); dc.render(f); }
+        CHECK(dc.page() == 2 && strcmp(dc.sign().txt[1], "AUSSEN") == 0 && strcmp(dc.sign().txt[0], "3oC") == 0, "Uhr Temperaturseite: %s|%s", dc.sign().txt[0], dc.sign().txt[1]);
+        sum[sc] = lit(f);
+      }
+      int same = 0;
+      for (int a1 = 0; a1 < 6; a1++) for (int b1 = a1 + 1; b1 < 6; b1++) if (sum[a1] == sum[b1]) same++;
+      CHECK(same == 0, "Uhr: Symbole der sechs Wetterlagen unterscheiden sich");
+    }
   }
   unlink("/tmp/test_clockviz.cfg");
   if (fails) { printf("%d Fehler\n", fails); return 1; }

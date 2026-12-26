@@ -2,7 +2,7 @@
 //   GET  /api/live                    -> Einstellungen und aktuelle Wetterdaten
 //   GET  /api/live/search?q=Name|PLZ  -> {"results":[{"name","label","region","country","postcode","lat","lon"},...]}  (blockiert bis zur Antwort, bis ~20 s)
 //   POST /api/live/set?place=..&lat=..&lon=..   Ort setzen (alle drei zusammen), clear=1 loescht den Ort
-//                    &minmax=0|1&rain=0|1&wind=0|1&wpage=3..30&refresh=5..120          (Wetter)
+//                    &minmax=0|1&rain=0|1&wind=0|1&tomorrow=0|1&wpage=3..30&refresh=5..120          (Wetter)
 //                    &pages=1..7&cpage=3..60&fx=0|3|4|5|6|10                           (Uhr; pages: 1 Uhrzeit, 2 Datum, 4 Temperatur)
 //   POST /api/live/refresh            -> Wetter sofort neu abrufen
 #pragma once

@@ -19,7 +19,7 @@ static const char *kForecast = R"({"latitude":51.2,"longitude":6.1,"generationti
 "current_units":{"time":"iso8601","temperature_2m":"°C"},
 "current":{"time":"2026-12-26T14:15","interval":900,"temperature_2m":3.46,"weather_code":61,"wind_speed_10m":18.4,"wind_direction_10m":247},
 "daily_units":{"time":"iso8601"},
-"daily":{"time":["2026-12-26"],"temperature_2m_max":[5.2],"temperature_2m_min":[-0.8],"precipitation_probability_max":[72]}})";
+"daily":{"time":["2026-12-26","2026-12-27"],"weather_code":[61,3],"temperature_2m_max":[5.2,8.9],"temperature_2m_min":[-0.8,2.1],"precipitation_probability_max":[72,15]}})";
 
 static const char *kPlaces = R"({"results":[
 {"id":2951,"name":"Br\u00fcggen","latitude":51.2397,"longitude":6.1869,"elevation":50.0,"feature_code":"PPL","country_code":"DE","timezone":"Europe/Berlin","postcodes":["41379"],"country":"Deutschland","admin1":"Nordrhein-Westfalen","admin2":"D\u00fcsseldorf"},
@@ -51,13 +51,19 @@ int main() {
   {
     const std::string u = forecast_url(51.2397, 6.1869);
     CHECK(u.find("latitude=51.2397") != std::string::npos && u.find("longitude=6.1869") != std::string::npos && u.find("timezone=auto") != std::string::npos &&
-          u.find("precipitation_probability_max") != std::string::npos && u.find("https://api.open-meteo.com/v1/forecast?") == 0, "Vorhersage-URL: %s", u.c_str());
+          u.find("precipitation_probability_max") != std::string::npos && u.find("forecast_days=2") != std::string::npos && u.find("weather_code") != std::string::npos && u.find("https://api.open-meteo.com/v1/forecast?") == 0, "Vorhersage-URL: %s", u.c_str());
   }
   // Vorhersage auswerten
   {
     WeatherData d;
     std::string err;
     CHECK(parse_forecast(kForecast, d, err), "Vorhersage: %s", err.c_str());
+    CHECK(d.tom_ok && d.scene_t == 1 && d.wmo_t == 3 && std::fabs(d.tmax_t - 8.9f) < 0.01f && std::fabs(d.tmin_t - 2.1f) < 0.01f && d.rain_t == 15, "Morgen: ok %d scene %d max %.1f min %.1f rain %d", d.tom_ok, d.scene_t, d.tmax_t, d.tmin_t, d.rain_t);
+    {
+      WeatherData e;
+      CHECK(parse_forecast(R"({"current":{"temperature_2m":10,"weather_code":0},"daily":{"weather_code":[0],"temperature_2m_max":[12],"temperature_2m_min":[4]}})", e, err) && !e.tom_ok, "ein Tag: kein Morgen");
+      CHECK(parse_forecast(R"({"current":{"temperature_2m":10,"weather_code":0},"daily":{"weather_code":[0,95],"temperature_2m_max":[12,9],"temperature_2m_min":[4,3],"precipitation_probability_max":[10,null]}})", e, err) && e.tom_ok && e.scene_t == 4 && e.rain_t == -1, "Morgen ohne Regenwert");
+    }
     CHECK(d.ok && std::abs(d.temp - 3.46f) < 1e-3 && d.wmo == 61 && d.scene == 2 && std::abs(d.wind_kmh - 18.4f) < 1e-3 && d.wind_deg == 247 &&
           d.rain_pct == 72 && std::abs(d.tmax - 5.2f) < 1e-3 && std::abs(d.tmin + 0.8f) < 1e-3, "Werte");
     CHECK(!parse_forecast("{\"error\":true,\"reason\":\"Latitude must be in range\"}", d, err) && err == "Latitude must be in range", "API-Fehler: %s", err.c_str());
@@ -198,6 +204,10 @@ int main() {
     const ClockCfg c = live_cfg().clock();
     CHECK(w.has_place && w.place == "Br\xC3\xBCggen (41379)" && w.lat > 51.23 && w.rain == false && w.wind && w.page_s == 7 && w.refresh_min == 30, "Wetter-Einstellung uebernommen");
     CHECK(c.pages == 5 && c.page_s == 12 && c.fx == 4, "Uhr-Einstellung uebernommen");
+    CHECK(w.tomorrow, "Morgen-Seite standardmaessig an");
+    live_handle_api(f, "POST", "/api/live/set", "tomorrow=0", r);
+    CHECK(r.status == 200 && !live_cfg().weather().tomorrow && r.body.find("\"tomorrow\":0") != std::string::npos && live_cfg().serialize().find("wetter_morgen=0") != std::string::npos, "Morgen-Seite abschalten: %s", r.body.c_str());
+    live_handle_api(f, "POST", "/api/live/set", "tomorrow=1", r);
     live_handle_api(f, "POST", "/api/live/set", "fx=7", r);
     CHECK(r.status == 400, "unbekannter Effekt abgelehnt");
     live_handle_api(f, "POST", "/api/live/set", "place=X&lat=95&lon=1", r);

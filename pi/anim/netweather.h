@@ -23,6 +23,11 @@ struct WeatherData {
   int wind_deg = 0;
   int wmo = 0;            // WMO-Wettercode
   int scene = 0;          // 0 sonnig, 1 wolkig, 2 Regen, 3 Schnee, 4 Gewitter, 5 Nebel (wie Inputs::weather)
+  // Vorhersage fuer morgen (zweiter Tag der Antwort)
+  bool tom_ok = false;
+  float tmin_t = 0, tmax_t = 0;
+  int rain_t = -1;        // Regenwahrscheinlichkeit morgen in %, -1 = unbekannt
+  int wmo_t = 0, scene_t = 0;
   int64_t fetched = 0;    // Unixzeit des Abrufs
 };
 

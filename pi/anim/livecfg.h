@@ -14,7 +14,7 @@ struct WeatherCfg {
   bool has_place = false;
   std::string place;            // Anzeigename, z. B. "Brueggen, Nordrhein-Westfalen, Deutschland"
   double lat = 0, lon = 0;
-  bool minmax = true, rain = true, wind = true;   // zusaetzliche Seiten (die Temperatur ist immer dabei)
+  bool minmax = true, rain = true, wind = true, tomorrow = true;   // zusaetzliche Seiten (die Temperatur ist immer dabei)
   int page_s = 5;               // Sekunden je Seite (3..30)
   int refresh_min = 15;         // Abruf-Abstand in Minuten (5..120)
 };

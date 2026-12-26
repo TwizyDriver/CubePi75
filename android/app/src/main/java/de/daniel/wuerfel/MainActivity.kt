@@ -2544,7 +2544,7 @@ class MainActivity : Activity() {
         // Wetterseiten
         liveOptBox.removeAllViews()
         val opts = ArrayList<View>()
-        for ((k, t) in listOf("minmax" to "Tief/Hoch", "rain" to "Regen", "wind" to "Wind")) {
+        for ((k, t) in listOf("minmax" to "Tief/Hoch", "rain" to "Regen", "wind" to "Wind", "tomorrow" to "Morgen")) {
             val on = w.optInt(k) != 0
             opts.add(chip(t, on) { liveSet("$k=${if (on) 0 else 1}") })
         }

@@ -176,11 +176,6 @@ void send_all(int fd, const std::string &s) {
 }
 
 // Nachtruhe = Zeitplan-Regeln 6 (aus) und 7 (an); gleiche Belegung wie in Webseite und App
-bool night_state() {
-  AlarmHub &h = alarm_hub();
-  return h.plan(6).on && h.plan(7).on;
-}
-
 void night_set(bool on) {
   AlarmHub &h = alarm_hub();
   PlanEntry a = h.plan(6), b = h.plan(7);

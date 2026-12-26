@@ -70,7 +70,7 @@ Nicht getestet: Der Code wurde ohne Android-SDK geschrieben und nie gebaut oder 
 - Auf der Hauptseite erscheint die Karte "Uhr und Wetter". Sie öffnet die Einstellungen für die Animationen "Digitaluhr" und "Wetter".
 - Das Wetter kommt aus dem Internet (Open-Meteo), nicht von Home Assistant. CubePi75 braucht dafür WLAN mit Internet.
 - Ort: Ortsname oder Postleitzahl eintippen, "Suchen" und den Treffer antippen. Der Würfel merkt sich den Ort.
-- Wetterseiten: Temperatur ist immer dabei, Tief/Hoch, Regen und Wind lassen sich ein- und ausschalten. Dazu die Sekunden pro Seite und wie oft das Wetter abgerufen wird.
+- Wetterseiten: Temperatur ist immer dabei, Tief/Hoch, Regen, Wind und Morgen (Vorhersage für morgen, ab Firmware 1.25) lassen sich ein- und ausschalten. Alle Seiten zeigen jetzt ein Symbol (Wetterlage, Thermometer, Tropfen, Wind), auch die Temperaturseite der Digitaluhr. Dazu die Sekunden pro Seite und wie oft das Wetter abgerufen wird.
 - Uhr: Sie wechselt zwischen Uhrzeit, Datum (mit Wochentag) und Temperatur. Wähle die Seiten, die Sekunden pro Seite und den Übergang (Überblenden, Staub, Explosion, Wirbel, Glitch oder Zufall).
 
 ## Timer, Wecker, Zeitplan und Sanduhr (ab Version 1.15, Zeitplan ab App 1.16 mit Firmware 1.22)

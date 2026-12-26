@@ -76,12 +76,13 @@ std::string status_json(WeatherFeed &feed) {
   s += ",\"place\":\"" + json_escape(w.place.c_str()) + "\"";
   std::snprintf(b, sizeof b, ",\"lat\":%.5f,\"lon\":%.5f", w.lat, w.lon);
   s += b;
-  std::snprintf(b, sizeof b, ",\"minmax\":%d,\"rain\":%d,\"wind\":%d,\"wpage\":%d,\"refresh\":%d", w.minmax ? 1 : 0, w.rain ? 1 : 0, w.wind ? 1 : 0, w.page_s, w.refresh_min);
+  std::snprintf(b, sizeof b, ",\"minmax\":%d,\"rain\":%d,\"wind\":%d,\"tomorrow\":%d,\"wpage\":%d,\"refresh\":%d", w.minmax ? 1 : 0, w.rain ? 1 : 0, w.wind ? 1 : 0, w.tomorrow ? 1 : 0, w.page_s, w.refresh_min);
   s += b;
   s += std::string(",\"ok\":") + (d.ok ? "true" : "false");
   if (d.ok) {
     const int64_t now = (int64_t)std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     s += ",\"temp\":" + num(d.temp) + ",\"tmin\":" + num(d.tmin) + ",\"tmax\":" + num(d.tmax) + ",\"rain_pct\":" + std::to_string(d.rain_pct);
+    if (d.tom_ok) s += ",\"tom\":{\"tmin\":" + num(d.tmin_t) + ",\"tmax\":" + num(d.tmax_t) + ",\"rain_pct\":" + std::to_string(d.rain_t) + ",\"scene\":" + std::to_string(d.scene_t) + "}";
     s += ",\"wind_kmh\":" + num(d.wind_kmh) + ",\"wind_deg\":" + std::to_string(d.wind_deg) + ",\"wind_dir\":\"" + compass8(d.wind_deg) + "\"";
     s += ",\"scene\":" + std::to_string(d.scene) + ",\"wmo\":" + std::to_string(d.wmo) + ",\"age_s\":" + std::to_string(std::max<int64_t>(0, now - d.fetched));
   }
@@ -134,6 +135,7 @@ bool live_handle_api(WeatherFeed &feed, const std::string &method, const std::st
     if (qint(query, "minmax", n)) w.minmax = n != 0;
     if (qint(query, "rain", n)) w.rain = n != 0;
     if (qint(query, "wind", n)) w.wind = n != 0;
+    if (qint(query, "tomorrow", n)) w.tomorrow = n != 0;
     if (qint(query, "wpage", n)) w.page_s = n;
     if (qint(query, "refresh", n)) w.refresh_min = n;
     if (qint(query, "pages", n)) c.pages = n;

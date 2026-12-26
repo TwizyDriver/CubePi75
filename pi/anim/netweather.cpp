@@ -48,8 +48,8 @@ std::string forecast_url(double lat, double lon) {
   std::snprintf(b, sizeof b,
                 "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
                 "&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m"
-                "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-                "&timezone=auto&forecast_days=1&wind_speed_unit=kmh",
+                "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+                "&timezone=auto&forecast_days=2&wind_speed_unit=kmh",
                 lat, lon);
   return b;
 }
@@ -97,6 +97,20 @@ bool parse_forecast(const std::string &json, WeatherData &out, std::string &err)
   d.tmax = mx ? (float)mx->num : d.temp;
   d.tmin = mn ? (float)mn->num : d.temp;
   d.rain_pct = pr ? (int)std::lround(pr->num) : -1;
+  // morgen: zweiter Eintrag der Tageslisten (Wetterlage, Tief, Hoch muessen da sein)
+  auto second = [&](const char *key) -> const mj::Value * {
+    const mj::Value *a = v.path(key);
+    return (a && a->type == mj::Value::Arr && a->arr.size() >= 2 && a->arr[1].type == mj::Value::Num) ? &a->arr[1] : nullptr;
+  };
+  const mj::Value *tc = second("daily.weather_code"), *tx = second("daily.temperature_2m_max"), *tn = second("daily.temperature_2m_min"), *tp = second("daily.precipitation_probability_max");
+  if (tc && tx && tn) {
+    d.tom_ok = true;
+    d.wmo_t = (int)tc->num;
+    d.scene_t = wmo_to_scene(d.wmo_t);
+    d.tmax_t = (float)tx->num;
+    d.tmin_t = (float)tn->num;
+    d.rain_t = tp ? (int)std::lround(tp->num) : -1;
+  }
   d.ok = true;
   out = d;
   return true;
@@ -244,6 +258,11 @@ void WeatherFeed::fill(Inputs &in) const {
   in.rain_pct = d.rain_pct;
   in.wind_kmh = d.wind_kmh;
   in.wind_deg = d.wind_deg;
+  in.tom_ok = d.tom_ok;
+  in.tom_scene = d.scene_t;
+  in.tom_min = d.tmin_t;
+  in.tom_max = d.tmax_t;
+  in.tom_rain = d.rain_t;
 }
 
 void WeatherFeed::refresh_now() {

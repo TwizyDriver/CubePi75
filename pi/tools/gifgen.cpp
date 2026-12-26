@@ -72,6 +72,8 @@ int main(int argc, char **argv) {
     cube::WeatherCfg wc; wc.minmax = wc.rain = wc.wind = false;
     cube::live_cfg().set_weather(wc);
   }
+  if (getenv("GIF_CLOCKTEMP")) { cube::ClockCfg cc; cc.pages = cube::ClockCfg::kTemp; cc.fx = 0; cube::live_cfg().set_clock(cc); }   // Digitaluhr nur mit Temperaturseite
+  if (const char *wp = getenv("GIF_WPAGE")) { cube::WeatherCfg wc; wc.page_s = atoi(wp); cube::live_cfg().set_weather(wc); }
   GaugeSim gsim;
   SportSim ssim(5, 3.0f);
   MotionSim msim(4);
@@ -86,6 +88,8 @@ int main(int argc, char **argv) {
     clk.step(dt * 60.0f); clk.fill(in);
     wsim.step(dt); wsim.fill(in);
     if (force_scene >= 0) in.weather = force_scene;
+    if (getenv("GIF_FIXWX")) { in.weather_ok = true; in.temp_out = 7; in.temp_min = 6; in.temp_max = 13; in.rain_pct = 30; in.wind_kmh = 24; in.wind_deg = 247; in.weather = getenv("GIF_FIXWX")[0] - '0'; }   // feste Werte fuer Vorschaubilder
+    in.tom_ok = true; in.tom_scene = (in.weather + 2) % 6; in.tom_min = in.temp_min + 1.5f; in.tom_max = in.temp_max + 2.0f; in.tom_rain = 40;   // Vorhersage fuer morgen (Beispiel)
     gsim.step(dt); gsim.fill(in);
     ssim.step(dt); ssim.fill(in);
     if (use_motion) { msim.step(dt); for (int i = 0; i < 3; i++) in.down[i] = msim.down()[i]; in.shake = msim.shake(); }

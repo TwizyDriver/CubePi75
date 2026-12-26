@@ -511,7 +511,7 @@ function lvRender(j){
   var e=$("lvpages");e.innerHTML="";
   ft.forEach(function(x){var b=document.createElement("button");b.textContent=x[1];b.className=(c.pages&x[0])?"on":"";
     b.onclick=function(){var n=c.pages^x[0];if(n)lvSet("pages="+n)};e.appendChild(b)});
-  var wo=[["minmax","Tief/Hoch"],["rain","Regen"],["wind","Wind"]];
+  var wo=[["minmax","Tief/Hoch"],["rain","Regen"],["wind","Wind"],["tomorrow","Morgen"]];
   e=$("lvopts");e.innerHTML="";
   wo.forEach(function(x){var b=document.createElement("button");b.textContent=x[1];b.className=w[x[0]]?"on":"";
     b.onclick=function(){lvSet(x[0]+"="+(w[x[0]]?0:1))};e.appendChild(b)});
@@ -522,7 +522,7 @@ function lvRender(j){
   $("lvwpv").textContent=$("lvwp").value+" s";$("lvrfv").textContent=$("lvrf").value+" min";$("lvcpv").textContent=$("lvcp").value+" s";
   if(w.ok){
     var d=Math.round(w.age_s/60);
-    lvInfo("Aktuell: "+Math.round(w.temp)+" °C, Tief/Hoch "+Math.round(w.tmin)+"/"+Math.round(w.tmax)+" °C, Regen "+w.rain_pct+" %, Wind "+Math.round(w.wind_kmh)+" km/h "+w.wind_dir+" (vor "+(d<1?"weniger als 1":d)+" min abgerufen)");
+    lvInfo("Aktuell: "+Math.round(w.temp)+" °C, Tief/Hoch "+Math.round(w.tmin)+"/"+Math.round(w.tmax)+" °C, Regen "+w.rain_pct+" %, Wind "+Math.round(w.wind_kmh)+" km/h "+w.wind_dir+(w.tom?(", morgen "+Math.round(w.tom.tmin)+"/"+Math.round(w.tom.tmax)+" °C"):"")+" (vor "+(d<1?"weniger als 1":d)+" min abgerufen)");
   }else if(!w.has_place)lvInfo("Noch kein Ort eingestellt: Name oder Postleitzahl eingeben und suchen.");
   else lvInfo(w.error?("Kein Wetter: "+w.error):"Wetter wird abgerufen …",!!w.error);
 }

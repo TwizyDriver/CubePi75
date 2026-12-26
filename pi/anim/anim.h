@@ -34,6 +34,11 @@ struct Inputs {
   int rain_pct = -1;             // Regenwahrscheinlichkeit des Tages in %, -1 = unbekannt
   float wind_kmh = 0;            // Windgeschwindigkeit in km/h
   int wind_deg = 0;              // Windrichtung in Grad (woher der Wind kommt, 0 = Nord)
+  // Vorhersage fuer morgen (nur mit weather_ok): Wetterlage wie weather, Tief/Hoch in Grad C, Regenwahrscheinlichkeit in % (-1 = unbekannt)
+  bool tom_ok = false;
+  int tom_scene = 0;
+  float tom_min = 0, tom_max = 0;
+  int tom_rain = -1;
   // Datum (Ortszeit); Wochentag 0 = Montag .. 6 = Sonntag
   int date_y = 2026, date_m = 12, date_d = 26, date_wd = 5;
   float gauge[4] = {0.5f, 0.5f, 0.5f, 0.5f};  // vier frei belegbare Messwerte, auf 0..1 normiert (Messwerte-Anzeige)

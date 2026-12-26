@@ -112,10 +112,13 @@ class WeatherViz : public InputAnimation {
   float t_ = 0, fade_ = 0, flash_ = 0, next_flash_ = 2.0f;
   float page_t_ = 0, sign_a_ = 1.0f;   // Zeit auf der Seite, Helligkeit der Tafel (Ueberblenden)
   bool icon_on_ = false;
+  int icon_kind_ = -1;   // -1 = Wetterlage von jetzt, 0..5 Wetterlage, 10 Thermometer, 11 Tropfen, 12 Wind
+  float icon_y_ = -10.0f, icon_r_ = 18.0f;
   float bx0_ = 0, bx1_ = 0, by0_ = 0, by1_ = 0;   // Rechteck der Tafel (abgedunkelter Hintergrund)
  public:
   bool icon() const { return icon_on_; }   // Wettersymbol sichtbar (Seite Temperatur mit Daten)
-  int page() const { return page_; }   // 0 Temperatur, 1 Tief/Hoch, 2 Regen, 3 Wind (nur zum Testen)
+  int page() const { return page_; }   // 0 Temperatur, 1 Tief/Hoch, 2 Regen, 3 Wind, 4 Morgen (nur zum Testen)
+  int icon_kind() const { return icon_kind_; }
   const Sign &sign() const { return sign_; }
 };
 
