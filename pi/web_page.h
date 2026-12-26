@@ -168,8 +168,20 @@ button.del{color:var(--bad)}
 <div class="lab"><span>Dauer der Vorführung (ohne Timer)</span><b id="sddv"></b></div>
 <input type="range" id="sdd" min="5" max="600" step="5">
 </details>
-<details class="card" id="plancard"><summary>Zeitplan</summary>
-<div class="hint" style="margin-top:8px">Ab der eingestellten Uhrzeit (an den gewählten Tagen) macht der Würfel, was die Regel sagt: dunkel werden, oder anschalten mit bestimmter Helligkeit und Animation. Die jeweils zuletzt begonnene Regel gilt, auch nach einem Neustart. Eine Bedienung per Handy schaltet den Würfel sofort wieder an.</div>
+<details class="card" id="nightcard"><summary>Nachtruhe</summary>
+<div id="nsent" style="margin-top:8px;font-size:15px"></div>
+<div class="row"><button id="ntog">Aus</button></div>
+<div class="hint" style="margin-top:10px">Würfel ausschalten um</div>
+<div class="row"><input type="time" id="noff" value="22:00"></div>
+<div class="hint" style="margin-top:10px">Würfel wieder einschalten um</div>
+<div class="row"><input type="time" id="non" value="06:30"></div>
+<div class="hint" style="margin-top:10px">An diesen Abenden (nichts gewählt = jeden Abend)</div>
+<div class="seg" id="ndays"></div>
+<div class="hint" style="margin-top:10px">Morgens beim Einschalten</div>
+<div class="row"><select id="nbr"></select><select id="nan"></select></div>
+</details>
+<details class="card" id="plancard"><summary>Weitere Zeitregeln</summary>
+<div class="hint" style="margin-top:8px">Für Sonderfälle (bis zu 6 Regeln). Ab der eingestellten Uhrzeit (an den gewählten Tagen) macht der Würfel, was die Regel sagt: dunkel werden, oder anschalten mit bestimmter Helligkeit und Animation. Die jeweils zuletzt begonnene Regel gilt, auch nach einem Neustart. Eine Bedienung per Handy schaltet den Würfel sofort wieder an.</div>
 <div id="plstat" class="hint"></div>
 <div id="pllist"></div>
 <div class="row"><button id="pladd">Regel hinzufügen</button></div>
@@ -609,8 +621,10 @@ $("sdd").oninput=function(){alT=1;$("sddv").textContent=$("sdd").value+" s"};
 $("sdd").onchange=function(){alApi("/api/sand/set?dur="+$("sdd").value).then(function(){alT=0})};
 
 function plRender(j){
+  nightRender(j);
   var L=$("pllist");L.innerHTML="";var used=0;
   j.plans.forEach(function(p){
+    if(p.i>=6)return;
     if(!(p.on||p.h!==22||p.m!==0||p.days!==0||p.off||p.bright||p.anim))return;
     used++;
     var d=document.createElement("div");d.className="alr";
@@ -648,16 +662,57 @@ function plRender(j){
   });
   if(!used){var e=document.createElement("div");e.className="hint";e.textContent="Noch keine Regel. Beispiel: 22:00 Würfel aus, 06:30 Würfel an mit Digitaluhr.";L.appendChild(e)}
 }
+
+function rot1(d){return d?(((d<<1)&127)|((d>>6)&1)):0}
+function nightGet(){
+  var o={on:0,h1:22,m1:0,h2:6,m2:30,days:0,bright:0,anim:"",used:false};
+  if(!al)return o;
+  var a=al.plans[6],b=al.plans[7];
+  if(a&&b&&(a.on||b.on||a.off||a.h!==22||b.h!==22||b.anim||b.bright)){
+    o.used=true;o.on=(a.on&&b.on)?1:0;o.h1=a.h;o.m1=a.m;o.h2=b.h;o.m2=b.m;o.days=a.days;o.bright=b.bright;o.anim=b.anim;
+  }
+  return o;
+}
+function nightSet(o){
+  alApi("/api/plan/set?i=6&on="+o.on+"&h="+o.h1+"&m="+o.m1+"&days="+o.days+"&mode=off");
+  alApi("/api/plan/set?i=7&on="+o.on+"&h="+o.h2+"&m="+o.m2+"&days="+rot1(o.days)+"&mode=on&bright="+o.bright+"&anim="+encodeURIComponent(o.anim||""));
+}
+function nightRender(j){
+  var o=nightGet();
+  $("ntog").textContent=o.on?"Nachtruhe ist an":"Nachtruhe ist aus";$("ntog").className=o.on?"on":"";
+  $("noff").value=pad2(o.h1)+":"+pad2(o.m1);$("non").value=pad2(o.h2)+":"+pad2(o.m2);
+  var dn=["Mo","Di","Mi","Do","Fr","Sa","So"];
+  $("nsent").textContent=o.on?("Der Würfel ist von "+pad2(o.h1)+":"+pad2(o.m1)+" bis "+pad2(o.h2)+":"+pad2(o.m2)+" aus"+(o.days?" (nur an den markierten Abenden).":"."))
+    :"Der Würfel läuft rund um die Uhr. Schalte die Nachtruhe ein, damit er nachts dunkel ist.";
+  var D=$("ndays");D.innerHTML="";
+  dn.forEach(function(n,k){var b=document.createElement("button");b.textContent=n;b.className=(o.days&(1<<k))?"on":"";
+    b.onclick=function(){var q=nightGet();q.days^=(1<<k);q.on=1;nightSet(q)};D.appendChild(b)});
+  var sb=$("nbr");sb.innerHTML="";
+  [[0,"Helligkeit unverändert"],[10,"10 %"],[25,"25 %"],[50,"50 %"],[75,"75 %"],[100,"100 %"]].forEach(function(x){var op=document.createElement("option");op.value=x[0];op.textContent=x[1];if(x[0]===o.bright)op.selected=true;sb.appendChild(op)});
+  var sa=$("nan");sa.innerHTML="";
+  var o0=document.createElement("option");o0.value="";o0.textContent="Animation unverändert";sa.appendChild(o0);
+  var known=false;
+  entries.filter(function(e){return!e.h}).forEach(function(e){var op=document.createElement("option");op.value=e.raw;op.textContent=e.t;if(e.raw===o.anim){op.selected=true;known=true}sa.appendChild(op)});
+  if(o.anim&&!known){var ox=document.createElement("option");ox.value=o.anim;ox.textContent=o.anim;ox.selected=true;sa.appendChild(ox)}
+}
+function nightTime(id,hk,mk){
+  $(id).onchange=function(){var q=$(id).value.split(":");if(q.length!==2)return;var o=nightGet();o[hk]=+q[0];o[mk]=+q[1];o.on=1;nightSet(o)};
+}
+nightTime("noff","h1","m1");nightTime("non","h2","m2");
+$("ntog").onclick=function(){var o=nightGet();o.on=o.on?0:1;nightSet(o)};
+$("nbr").onchange=function(){var o=nightGet();o.bright=+$("nbr").value;nightSet(o)};
+$("nan").onchange=function(){var o=nightGet();o.anim=$("nan").value;nightSet(o)};
+$("nightcard").ontoggle=function(){if(this.open)alLoad()};
 $("pladd").onclick=function(){
   if(!al)return;
-  var free=-1;al.plans.forEach(function(p){if(free<0&&!(p.on||p.h!==22||p.m!==0||p.days!==0||p.off||p.bright||p.anim))free=p.i});
-  if(free<0){$("tmmsg").textContent="Alle 8 Regeln sind belegt.";$("tmmsg").style.color="var(--bad)";return}
+  var free=-1;al.plans.forEach(function(p){if(free<0&&p.i<6&&!(p.on||p.h!==22||p.m!==0||p.days!==0||p.off||p.bright||p.anim))free=p.i});
+  if(free<0){$("tmmsg").textContent="Alle 6 Regeln sind belegt.";$("tmmsg").style.color="var(--bad)";return}
   alApi("/api/plan/set?i="+free+"&on=1&h=22&m=0&days=0&mode=off");
 };
 $("plancard").ontoggle=function(){if(this.open)alLoad()};
 $("timercard").ontoggle=function(){if(this.open)alLoad()};
 setInterval(function(){if(!alT)alLoad()},3000);
-setInterval(function(){if(($("timercard").open||$("plancard").open)&&!alT)alLoad()},1000);
+setInterval(function(){if(($("timercard").open||$("plancard").open||$("nightcard").open)&&!alT)alLoad()},1000);
 function start(){
   get("/api/list").then(function(l){
     names=l;build();
