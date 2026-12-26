@@ -20,8 +20,8 @@ class Tetris : public InputAnimation {
   void update(uint32_t dt_ms) override;
   void render(Frame &f) override;
 
-  static constexpr int kCols = 10, kRows = 20;   // klassisches Feld, Zelle 2,9 Pixel: 29 x 58 Pixel fuellen die Raute einer Flaeche
-  static constexpr float kCell = 2.9f;   // Zellgroesse in Pixeln; Level und Punkte stehen gross auf der Nachbarflaeche (Spiel auf 0/2/4, Anzeige auf 1/3/5)
+  static constexpr int kCols = 10, kRows = 20;   // klassisches Feld, Zelle 3,1 Pixel: 31 x 62 Pixel fuellen das 64 x 64 Panel (Spiel um 45 Grad gedreht)
+  static constexpr float kCell = 3.1f;   // Zellgroesse in Pixeln; Level und Punkte stehen gross auf der Nachbarflaeche (Spiel auf 0/2/4, Anzeige auf 1/3/5)
   static constexpr float kTick = 0.06f, kFlashS = 0.35f, kOverS = 1.2f;
   struct Game {
     uint8_t b[kRows][kCols] = {};   // 0 leer, 1..7 Steinart + 1

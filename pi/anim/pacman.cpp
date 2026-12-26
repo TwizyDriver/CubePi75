@@ -1,4 +1,5 @@
 #include "pacman.h"
+#include "gameaxes.h"
 #include "pad.h"
 
 #include <algorithm>
@@ -596,8 +597,11 @@ void Pacman::render(Frame &f) {
   const bool show_pac = state_ != GameOver && !(state_ == Dying && state_t_ > 1.55f);
   const bool show_ghosts = state_ != Dying && state_ != GameOver;
 
+  float gx[2], gy[2];
+  game_axes(ff_, fc, gx, gy);   // Spiel an den Panelachsen ausgerichtet (um 45 Grad gedreht): fuellt das ganze 64 x 64 Panel
   SKIN_FACE_LOOP(m, {
-    const float X = ex + ax * u + bx * v, Y = ey + ay * u + by * v;
+    const float XU = ex + ax * u + bx * v, YU = ey + ay * u + by * v;   // aufrechte Flaechenkoordinaten (fuer Meldungen)
+    const float X = XU * gx[0] + YU * gx[1], Y = XU * gy[0] + YU * gy[1];   // Spielkoordinaten
     int r = 0, g = 0, b = 0;
     const float mx = (X + W2) / kTile, my = (Y + H2) / kTile;
     const int ix = (int)std::floor(mx), iy = (int)std::floor(my);
@@ -689,9 +693,9 @@ void Pacman::render(Frame &f) {
         }
       }
     // Meldungen in der Mitte des Spielfelds
-    if (state_ == Ready && text_on("READY!", X, Y - 2.0f * K, 0.95f)) { r = 255; g = 255; b = 0; }
+    if (state_ == Ready && text_on("READY!", XU, YU - 2.0f * K, 0.95f)) { r = 255; g = 255; b = 0; }
     if (state_ == GameOver) {
-      if (text_on("GAME", X, Y + 3.8f, 0.95f) || text_on("OVER", X, Y - 3.8f, 0.95f)) { r = 255; g = 40; b = 40; }
+      if (text_on("GAME", XU, YU + 3.8f, 0.95f) || text_on("OVER", XU, YU - 3.8f, 0.95f)) { r = 255; g = 40; b = 40; }
     }
     p[0] = (uint8_t)std::min(255, r); p[1] = (uint8_t)std::min(255, g); p[2] = (uint8_t)std::min(255, b);
   });

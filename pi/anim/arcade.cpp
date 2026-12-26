@@ -1,4 +1,5 @@
 #include "arcade.h"
+#include "gameaxes.h"
 #include "textfont.h"
 #include "pad.h"
 
@@ -323,8 +324,11 @@ void Tetris::render(Frame &f) {
     const float hw = kCols * kCell * 0.5f, hh = kRows * kCell * 0.5f;    // Halbbreite/-hoehe des Feldes in Pixeln
     const int lv = level(g), sc = g.score;
     const bool mine = in_.pad_on && (info ? fc - 1 : fc) == human_;
+    float gx[2], gy[2];
+    game_axes(ff_, fc, gx, gy);   // Spielfeld an den Panelachsen ausgerichtet (um 45 Grad gedreht): fuellt das 64 x 64 Panel
     SKIN_FACE_LOOP(m, {
       const float X = ox + ax * u + bx * v, Y = oy + ay * u + by * v;
+      const float XG = X * gx[0] + Y * gx[1], YG = X * gy[0] + Y * gy[1];
       int r = 3 + (int)((Y + 45.0f) * 0.05f), gg = 4 + (int)((Y + 45.0f) * 0.07f), b = 10 + (int)((Y + 45.0f) * 0.12f);
       if (info) {
         if (font::text_on("LEVEL", X, Y + 19.0f, 1.3f)) { r = 120; gg = 135; b = 175; }
@@ -335,7 +339,7 @@ void Tetris::render(Frame &f) {
         p[0] = clamp8i(r); p[1] = clamp8i(gg); p[2] = clamp8i(b);
         continue;
       }
-      const float fx = X + hw, fy = Y + hh;
+      const float fx = XG + hw, fy = YG + hh;
       if (fx >= 0 && fx < kCols * kCell && fy >= 0 && fy < kRows * kCell) {
         const int cx = (int)(fx / kCell), cy = (int)(fy / kCell);
         const float lx = fx - cx * kCell, ly = fy - cy * kCell;
