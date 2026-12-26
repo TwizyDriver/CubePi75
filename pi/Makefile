@@ -8,7 +8,7 @@ CXX ?= g++
 GL ?= 1
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter
 ANIM = anim/anim.cpp anim/geom.cpp anim/sand.cpp anim/effects.cpp anim/patterns.cpp anim/life.cpp anim/skin.cpp anim/toys.cpp anim/motion_sim.cpp \
-       anim/audio.cpp anim/energy.cpp anim/viz.cpp anim/musicfx.cpp anim/walk.cpp anim/nature.cpp anim/games.cpp anim/xmas.cpp anim/clockviz.cpp anim/world.cpp \
+       anim/audio.cpp anim/energy.cpp anim/viz.cpp anim/musicfx.cpp anim/bildmotion.cpp anim/walk.cpp anim/nature.cpp anim/games.cpp anim/xmas.cpp anim/clockviz.cpp anim/world.cpp \
        anim/art.cpp anim/cells.cpp anim/draw.cpp anim/rubik.cpp anim/circuit.cpp anim/shuffle.cpp anim/sport.cpp anim/pacman.cpp anim/holo.cpp anim/eyecatch.cpp anim/cosmos.cpp anim/gen.cpp anim/dust.cpp anim/startlogo.cpp anim/version.cpp anim/fwprogress.cpp anim/fwstatus.cpp anim/gifdec.cpp anim/bild.cpp anim/bildweb.cpp anim/registry.cpp anim/webctl.cpp
 OBJ = $(ANIM:anim/%.cpp=obj/%.o)
 # Aendert sich ein Header, werden alle Objektdateien neu gebaut (sonst bleiben Objekte mit altem Klassenaufbau stehen und stuerzen ab)
@@ -75,13 +75,16 @@ test_ring: test_ring.cpp $(OBJ)
 test_musicfx: test_musicfx.cpp $(OBJ)
 	$(CXX) $(CXXFLAGS) -Ianim -o $@ test_musicfx.cpp $(OBJ) -lm -lpthread
 
+test_bildmotion: test_bildmotion.cpp $(OBJ)
+	$(CXX) $(CXXFLAGS) -Ianim -o $@ test_bildmotion.cpp $(OBJ) -lm -lpthread
+
 test_startlogo: test_startlogo.cpp $(OBJ)
 	$(CXX) $(CXXFLAGS) -Ianim -o $@ test_startlogo.cpp $(OBJ) -lm -lpthread
 test_bild: test_bild.cpp $(OBJ)
 	$(CXX) $(CXXFLAGS) -Ianim -o $@ test_bild.cpp $(OBJ) -lm -lpthread
 test_imu: test_imu.cpp imu.h
 	$(CXX) $(CXXFLAGS) -o $@ test_imu.cpp -lpthread
-test: test_fw test_map test_geo test_web test_pattern test_copy test_imu test_sand test_pacman test_holo test_eye test_cosmos test_gen test_dust test_ring test_musicfx test_startlogo test_bild test_audio
+test: test_fw test_map test_geo test_web test_pattern test_copy test_imu test_sand test_pacman test_holo test_eye test_cosmos test_gen test_dust test_ring test_musicfx test_bildmotion test_startlogo test_bild test_audio
 	./test_fw
 	bash -n cube-update.sh
 	bash -n make_firmware.sh
@@ -97,6 +100,7 @@ test: test_fw test_map test_geo test_web test_pattern test_copy test_imu test_sa
 	./test_dust
 	./test_ring
 	./test_musicfx
+	./test_bildmotion
 	./test_startlogo
 	./test_bild
 	./test_audio
@@ -105,4 +109,4 @@ test: test_fw test_map test_geo test_web test_pattern test_copy test_imu test_sa
 	./test_web
 	./test_pattern
 clean:
-	rm -rf obj pi_cube test_map test_geo test_web test_pattern test_copy test_imu test_sand test_pacman test_holo test_eye test_cosmos test_gen test_dust test_ring test_musicfx test_startlogo test_bild test_audio gl_test
+	rm -rf obj pi_cube test_map test_geo test_web test_pattern test_copy test_imu test_sand test_pacman test_holo test_eye test_cosmos test_gen test_dust test_ring test_musicfx test_bildmotion test_startlogo test_bild test_audio gl_test

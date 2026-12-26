@@ -19,7 +19,8 @@ namespace bild {
 
 namespace {
 
-constexpr size_t kHeader = 48;  // magic 4, w 2, h 2, n 2, mode 1, fit 1, name 32, fx 1, Farbe 3 (CIM2; CIM1 hatte 44 Bytes ohne fx/Farbe)
+constexpr size_t kHeader = 52;  // magic 4, w 2, h 2, n 2, mode 1, fit 1, name 32, fx 1, Farbe 3, Bewegung 1, frei 3 (CIM3; CIM2: 48 Bytes ohne Bewegung, CIM1: 44 Bytes ohne fx/Farbe)
+constexpr size_t kHeader2 = 48;
 constexpr size_t kHeader1 = 44;
 constexpr int kMaxSide = 512;   // laengste Seite eines gespeicherten Standbildes
 constexpr int kGifSide = 128;   // laengste Seite eines GIFs nach dem Verkleinern
@@ -41,41 +42,44 @@ bool read_all(const std::string &path, std::vector<uint8_t> &out) {
   return ok;
 }
 
-// Alte Dateien (CIM1, 44 Bytes Kopf) in das neue Format (CIM2) umschreiben
+// Alte Dateien (CIM1 mit 44, CIM2 mit 48 Bytes Kopf) in das neue Format (CIM3) umschreiben
 void migrate_file(const std::string &path) {
   FILE *f = fopen(path.c_str(), "rb");
   if (!f) return;
   uint8_t magic[4] = {};
-  const bool is1 = fread(magic, 1, 4, f) == 4 && memcmp(magic, "CIM1", 4) == 0;
+  const bool got = fread(magic, 1, 4, f) == 4;
+  const bool is1 = got && memcmp(magic, "CIM1", 4) == 0, is2 = got && memcmp(magic, "CIM2", 4) == 0;
+  if (!is1 && !is2) { fclose(f); return; }
+  fseek(f, 0, SEEK_END);
+  const long n = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  if (n < (long)kHeader1) { fclose(f); return; }
+  std::vector<uint8_t> raw((size_t)n);
+  const bool ok = fread(raw.data(), 1, raw.size(), f) == raw.size();
   fclose(f);
-  if (!is1) return;
-  std::vector<uint8_t> raw;
-  FILE *g = fopen(path.c_str(), "rb");
-  if (!g) return;
-  fseek(g, 0, SEEK_END);
-  const long n = ftell(g);
-  fseek(g, 0, SEEK_SET);
-  if (n < (long)kHeader1) { fclose(g); return; }
-  raw.resize((size_t)n);
-  const bool ok = fread(raw.data(), 1, raw.size(), g) == raw.size();
-  fclose(g);
   if (!ok) return;
-  std::vector<uint8_t> out;
-  out.reserve(raw.size() + 4);
-  out.insert(out.end(), raw.begin(), raw.begin() + (long)kHeader1);
-  memcpy(out.data(), "CIM2", 4);
-  out.push_back(0); out.push_back(255); out.push_back(255); out.push_back(255);
-  out.insert(out.end(), raw.begin() + (long)kHeader1, raw.end());
+  if (is1) {   // CIM1 -> CIM2: Farbeffekt 0 und Farbe weiss einfuegen
+    std::vector<uint8_t> out;
+    out.reserve(raw.size() + 8);
+    out.insert(out.end(), raw.begin(), raw.begin() + (long)kHeader1);
+    out.push_back(0); out.push_back(255); out.push_back(255); out.push_back(255);
+    out.insert(out.end(), raw.begin() + (long)kHeader1, raw.end());
+    raw.swap(out);
+  }
+  if (raw.size() < kHeader2) return;
+  // CIM2 -> CIM3: vier Bytes (Bewegung 0, drei frei) hinter den Kopf
+  raw.insert(raw.begin() + (long)kHeader2, 4, 0);
+  memcpy(raw.data(), "CIM3", 4);
   const std::string tmp = path + ".mig";
   FILE *w = fopen(tmp.c_str(), "wb");
   if (!w) return;
-  const bool wok = fwrite(out.data(), 1, out.size(), w) == out.size();
+  const bool wok = fwrite(raw.data(), 1, raw.size(), w) == raw.size();
   fclose(w);
   if (!wok || rename(tmp.c_str(), path.c_str()) != 0) unlink(tmp.c_str());
 }
 
 bool parse_header(const uint8_t *h, size_t n, Meta &m) {
-  if (n < kHeader || memcmp(h, "CIM2", 4) != 0) return false;
+  if (n < kHeader || memcmp(h, "CIM3", 4) != 0) return false;
   m.w = get16(h + 4);
   m.h = get16(h + 6);
   m.n = get16(h + 8);
@@ -83,6 +87,7 @@ bool parse_header(const uint8_t *h, size_t n, Meta &m) {
   m.fit = h[11] ? 1 : 0;
   m.fx = h[44] < kFxCount ? h[44] : 0;
   m.col[0] = h[45]; m.col[1] = h[46]; m.col[2] = h[47];
+  m.motion = h[48] < kMvCount ? h[48] : 0;
   char nm[33];
   memcpy(nm, h + 12, 32);
   nm[32] = 0;
@@ -209,14 +214,14 @@ std::shared_ptr<Image> Store::read_image(const std::string &id) const {
   auto im = std::make_shared<Image>();
   im->id = id;
   im->name = m.name;
-  im->w = m.w; im->h = m.h; im->n = m.n; im->mode = m.mode; im->fit = m.fit; im->fx = m.fx;
+  im->w = m.w; im->h = m.h; im->n = m.n; im->mode = m.mode; im->fit = m.fit; im->fx = m.fx; im->motion = m.motion;
   for (int i = 0; i < 3; i++) im->col[i] = m.col[i];
   for (int i = 0; i < m.n; i++) im->delay_ms.push_back((uint16_t)std::max(20, get16(&raw[kHeader + (size_t)i * 2])));
   im->rgb = std::make_shared<const std::vector<uint8_t>>(raw.begin() + (long)(kHeader + nd), raw.begin() + (long)(kHeader + nd + px * (size_t)m.n));
   return im;
 }
 
-std::string Store::write_new(const std::string &name, int mode, int fit, int fx, int col, int w, int h, int n, const std::vector<uint16_t> &delays, const uint8_t *rgb, std::string &err) {
+std::string Store::write_new(const std::string &name, int mode, int fit, int fx, int col, int motion, int w, int h, int n, const std::vector<uint16_t> &delays, const uint8_t *rgb, std::string &err) {
   if ((int)meta_.size() >= kMaxImages) { err = "Speicher voll (hoechstens 40 Bilder)"; return ""; }
   int next = 1;
   for (const Meta &m : meta_) next = std::max(next, atoi(m.id.c_str()) + 1);
@@ -225,12 +230,13 @@ std::string Store::write_new(const std::string &name, int mode, int fit, int fx,
   snprintf(idb, sizeof idb, "%04d", next);
   const std::string id = idb;
   std::vector<uint8_t> hd(kHeader + (size_t)n * 2, 0);
-  memcpy(hd.data(), "CIM2", 4);
+  memcpy(hd.data(), "CIM3", 4);
   put16(&hd[4], w); put16(&hd[6], h); put16(&hd[8], n);
   hd[10] = (uint8_t)(mode < 0 || mode >= kModes ? 0 : mode);
   hd[11] = (uint8_t)(fit ? 1 : 0);
   hd[44] = (uint8_t)(fx < 0 || fx >= kFxCount ? 0 : fx);
   hd[45] = (uint8_t)((col >> 16) & 255); hd[46] = (uint8_t)((col >> 8) & 255); hd[47] = (uint8_t)(col & 255);
+  hd[48] = (uint8_t)(motion < 0 || motion >= kMvCount ? 0 : motion);
   const std::string nm = clean_name(name);
   memcpy(&hd[12], nm.data(), std::min<size_t>(nm.size(), 32));
   for (int i = 0; i < n; i++) put16(&hd[kHeader + (size_t)i * 2], i < (int)delays.size() ? delays[(size_t)i] : 100);
@@ -247,7 +253,7 @@ std::string Store::write_new(const std::string &name, int mode, int fit, int fx,
   return id;
 }
 
-std::string Store::add_rgb(const std::string &name, int mode, int fit, int w, int h, const uint8_t *rgb, size_t len, std::string &err, int fx, int col) {
+std::string Store::add_rgb(const std::string &name, int mode, int fit, int w, int h, const uint8_t *rgb, size_t len, std::string &err, int fx, int col, int motion) {
   if (w < 1 || h < 1 || w > 4096 || h > 4096 || len != (size_t)w * h * 3) { err = "Bilddaten passen nicht zur Groesse"; return ""; }
   std::lock_guard<std::mutex> g(mu_);
   std::string id;
@@ -256,26 +262,26 @@ std::string Store::add_rgb(const std::string &name, int mode, int fit, int w, in
     const int dw = std::max(1, (int)((long long)w * kMaxSide / big)), dh = std::max(1, (int)((long long)h * kMaxSide / big));
     std::vector<uint8_t> sc((size_t)dw * dh * 3);
     box_scale(rgb, w, h, dw, dh, sc.data());
-    id = write_new(name, mode, fit, fx, col, dw, dh, 1, {100}, sc.data(), err);
+    id = write_new(name, mode, fit, fx, col, motion, dw, dh, 1, {100}, sc.data(), err);
   } else {
-    id = write_new(name, mode, fit, fx, col, w, h, 1, {100}, rgb, err);
+    id = write_new(name, mode, fit, fx, col, motion, w, h, 1, {100}, rgb, err);
   }
   if (id.empty()) return "";
   cur_id_ = id; cur_ = read_image(id); gen_++; save_current();
   return id;
 }
 
-std::string Store::add_gif(const std::string &name, int mode, int fit, const uint8_t *d, size_t len, std::string &err, int fx, int col) {
+std::string Store::add_gif(const std::string &name, int mode, int fit, const uint8_t *d, size_t len, std::string &err, int fx, int col, int motion) {
   Decoded dec;
   if (!decode_gif(d, len, kGifSide, kGifFrames, dec, err)) return "";
   std::lock_guard<std::mutex> g(mu_);
-  const std::string id = write_new(name, mode, fit, fx, col, dec.w, dec.h, (int)dec.delay_ms.size(), dec.delay_ms, dec.rgb.data(), err);
+  const std::string id = write_new(name, mode, fit, fx, col, motion, dec.w, dec.h, (int)dec.delay_ms.size(), dec.delay_ms, dec.rgb.data(), err);
   if (id.empty()) return "";
   cur_id_ = id; cur_ = read_image(id); gen_++; save_current();
   return id;
 }
 
-bool Store::update(const std::string &id, int mode, int fit, const std::string *name, int fx, int col) {
+bool Store::update(const std::string &id, int mode, int fit, const std::string *name, int fx, int col, int motion) {
   std::lock_guard<std::mutex> g(mu_);
   Meta *mm = nullptr;
   for (Meta &m : meta_) if (m.id == id) mm = &m;
@@ -285,6 +291,7 @@ bool Store::update(const std::string &id, int mode, int fit, const std::string *
   if (mode >= 0 && mode < kModes) { const uint8_t v = (uint8_t)mode; (void)!pwrite(fd, &v, 1, 10); mm->mode = v; }
   if (fit >= 0) { const uint8_t v = fit ? 1 : 0; (void)!pwrite(fd, &v, 1, 11); mm->fit = v; }
   if (fx >= 0 && fx < kFxCount) { const uint8_t v = (uint8_t)fx; (void)!pwrite(fd, &v, 1, 44); mm->fx = v; }
+  if (motion >= 0 && motion < kMvCount) { const uint8_t v = (uint8_t)motion; (void)!pwrite(fd, &v, 1, 48); mm->motion = v; }
   if (col >= 0) {
     const uint8_t c3[3] = {(uint8_t)((col >> 16) & 255), (uint8_t)((col >> 8) & 255), (uint8_t)(col & 255)};
     (void)!pwrite(fd, c3, 3, 45);
@@ -341,7 +348,7 @@ std::string Store::list_json_locked() const {
     const Meta &m = meta_[i];
     if (i) s += ",";
     s += "{\"id\":\"" + m.id + "\",\"name\":\"" + json_escape(m.name.c_str()) + "\",\"w\":" + std::to_string(m.w) + ",\"h\":" + std::to_string(m.h) +
-         ",\"n\":" + std::to_string(m.n) + ",\"mode\":" + std::to_string(m.mode) + ",\"fit\":" + std::to_string(m.fit) + ",\"fx\":" + std::to_string(m.fx) + ",\"col\":\"" + hex6(m.col) + "\",\"bytes\":" + std::to_string(m.bytes) + "}";
+         ",\"n\":" + std::to_string(m.n) + ",\"mode\":" + std::to_string(m.mode) + ",\"fit\":" + std::to_string(m.fit) + ",\"fx\":" + std::to_string(m.fx) + ",\"col\":\"" + hex6(m.col) + "\",\"mv\":" + std::to_string(m.motion) + ",\"bytes\":" + std::to_string(m.bytes) + "}";
   }
   return s + "]}";
 }
@@ -462,6 +469,7 @@ void BildAnim::reload() {
   img_ = store().current();
   gen_ = store().generation();
   t_ms_ = 0;
+  motion_.set(img_ ? img_->motion : 0, gen_ * 2654435761u + 12345u);
   if (img_ && img_->mode != kHorizon) build_static();
 }
 
@@ -533,6 +541,7 @@ void BildAnim::update(uint32_t dt_ms) {
   if (store().generation() != gen_) reload();
   t_ms_ += (float)dt_ms;
   pulse_ += dt_ms * 0.001f;
+  motion_.step(dt_ms * 0.001f);
   if (img_ && img_->mode == kHorizon) {
     // "Oben" aus der Schwerkraft, geglaettet; beim Schuetteln bleibt der letzte Wert stehen
     float up[3] = {-in_.down[0], -in_.down[1], -in_.down[2]};
@@ -566,6 +575,8 @@ void BildAnim::render(Frame &f) {
   const uint8_t *col = img_->col;
   const bool horizon = img_->mode == kHorizon;
   const bool wrap = img_->mode == kStandard || horizon;
+  const bool mo = motion_.selected() != 0;   // Bewegungseffekt: erst in den Zellspeicher zeichnen, dann verwandeln
+  if (mo && cells_.empty()) { cells_.assign((size_t)BildMotion::kCells * 3, 0); cells2_.assign((size_t)BildMotion::kCells * 3, 0); }
   for (int fc = 0; fc < 6; fc++) {
     const PanelMap &m = pm_[fc];
     SKIN_FACE_LOOP(m, {
@@ -580,8 +591,19 @@ void BildAnim::render(Frame &f) {
         su = tu_[k]; sv = tv_[k];
         ok = su >= 0;
       }
-      if (ok) { bilin(src, w, h, su, sv, wrap, p); if (fx) apply_fx(p, fx, col); } else { p[0] = p[1] = p[2] = 0; }
+      uint8_t *o = mo ? &cells_[k * 3] : p;
+      if (ok) { bilin(src, w, h, su, sv, wrap, o); if (fx) apply_fx(o, fx, col); } else { o[0] = o[1] = o[2] = 0; }
     });
+  }
+  if (mo) {
+    motion_.apply(cells_.data(), cells2_.data());
+    for (int fc = 0; fc < 6; fc++) {
+      const PanelMap &m = pm_[fc];
+      SKIN_FACE_LOOP(m, {
+        const uint8_t *c2 = &cells2_[((size_t)fc * 4096 + (size_t)v * 64 + (size_t)u) * 3];
+        p[0] = c2[0]; p[1] = c2[1]; p[2] = c2[2];
+      });
+    }
   }
 }
 

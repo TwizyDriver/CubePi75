@@ -103,6 +103,9 @@ button.del{color:var(--bad)}
 <div class="seg" id="upfx"></div>
 <div class="hint" id="upfxd"></div>
 <div class="row" id="upcolrow"><input type="color" id="upcol" value="#ff8c00" style="width:100%;height:44px;border:0;background:none"></div>
+<div class="lab"><span>Bewegung</span></div>
+<div class="seg" id="upmv"></div>
+<div class="hint" id="upmvd"></div>
 <input type="text" id="upname" maxlength="31" placeholder="Name (leer = Dateiname)" autocomplete="off" style="background:var(--bg)">
 <div class="row"><button id="upbtn" class="on">Bild oder GIF auswählen …</button></div>
 <input type="file" id="upfile" accept="image/*" multiple hidden>
@@ -116,6 +119,9 @@ button.del{color:var(--bad)}
 <div class="seg" id="ifx"></div>
 <div class="hint" id="ifxd"></div>
 <div class="row" id="icolrow"><input type="color" id="icol" value="#ff8c00" style="width:100%;height:44px;border:0;background:none"></div>
+<div class="lab"><span>Bewegung</span></div>
+<div class="seg" id="imv"></div>
+<div class="hint" id="imvd"></div>
 <input type="text" id="iname" maxlength="31" autocomplete="off" style="background:var(--bg)">
 <div class="row"><button id="irn">Umbenennen</button><button id="ish">Zeigen</button><button id="idel" class="del">Löschen</button></div>
 </div>
@@ -236,7 +242,9 @@ var MODES=[[0,"Rundum","Das Bild läuft rundherum um den ganzen CubePi75."],[1,"
 var FITS=[[0,"Füllen (zuschneiden)"],[1,"Einpassen (ganzes Bild)"]];
 var FXS=[[0,"Original"],[1,"Invertiert"],[2,"Schwarzweiß"],[3,"Einfarbig"]];
 var FXI=["Farben wie im Bild.","Alle Farben umgekehrt (Negativ).","Bild in Graustufen.","Das Bild wird in der gewählten Farbe gezeigt, die Helligkeit bleibt."];
-var imgs=[],imgCur="",sel="",upMode=0,upFit=0,upFx=0,upCol="#ff8c00",busy=false;
+var MVS=[[0,"Keine"],[1,"Drehen"],[2,"Wippen"],[3,"Staub"],[4,"Explosion"],[5,"Wirbel"],[6,"Glitch"],[7,"Wellen"],[8,"Pulsieren"],[9,"Glanz"],[10,"Zufall"]];
+var MVI=["Das Bild steht still.","Das Bild dreht sich langsam um die Hochachse des Würfels.","Das Bild wippt sanft hin und her.","Das Bild bleibt kurz stehen, zerfällt zu Staub und baut sich wieder auf.","Das Bild zerplatzt nach außen und fliegt wieder zusammen.","Das Bild löst sich in einem Wirbel auf und baut sich wieder auf.","Das Bild stört sich kurz mit Digitalfehlern und verschwindet im Rauschen.","Wellen laufen durch das Bild.","Das Bild pulsiert in der Helligkeit.","Ein Glanzlicht läuft über das Bild.","Die Effekte wechseln nach und nach von selbst."];
+var imgs=[],imgCur="",sel="",upMode=0,upFit=0,upFx=0,upMv=0,upCol="#ff8c00",busy=false;
 function ist(t,bad){var e=$("ist");e.textContent=t;e.className=bad?"bad":""}
 function segs(id,list,cur,fn){
   var e=$(id);e.innerHTML="";
@@ -253,6 +261,8 @@ function drawUp(){
   segs("upfx",FXS,upFx,function(f){upFx=f;drawUp()});
   $("upfxd").textContent=FXI[upFx];
   $("upcolrow").hidden=upFx!==3;
+  segs("upmv",MVS,upMv,function(v){upMv=v;drawUp()});
+  $("upmvd").textContent=MVI[upMv];
 }
 function findImg(id){for(var i=0;i<imgs.length;i++)if(imgs[i].id===id)return imgs[i];return null}
 function renderImgs(l){
@@ -277,6 +287,8 @@ function renderImgs(l){
     segs("ifx",FXS,m.fx,function(f){setImg("fx="+f+"&col="+encodeURIComponent($("icol").value))});
     $("ifxd").textContent=FXI[m.fx];
     $("icolrow").hidden=m.fx!==3;
+    segs("imv",MVS,m.mv||0,function(v){setImg("mv="+v)});
+    $("imvd").textContent=MVI[m.mv||0];
     $("icol").value="#"+m.col;
     $("imdesc").textContent=mdesc(m.mode);
     if(document.activeElement!==$("iname"))$("iname").value=m.name;
@@ -312,7 +324,7 @@ function toRGB(file){
   });
 }
 function upOne(file,name){
-  var q="name="+encodeURIComponent(name)+"&mode="+upMode+"&fit="+upFit+"&fx="+upFx+"&col="+encodeURIComponent($("upcol").value);
+  var q="name="+encodeURIComponent(name)+"&mode="+upMode+"&fit="+upFit+"&fx="+upFx+"&mv="+upMv+"&col="+encodeURIComponent($("upcol").value);
   return file.slice(0,6).arrayBuffer().then(function(b){
     var s=String.fromCharCode.apply(null,new Uint8Array(b));
     if(s.indexOf("GIF8")===0){

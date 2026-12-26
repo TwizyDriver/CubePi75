@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "bildmotion.h"
 #include "walk.h"
 #include "skin.h"
 #include "clockviz.h"
@@ -32,6 +33,7 @@ struct Image {
   int w = 0, h = 0, n = 0;
   uint8_t fx = 0, col[3] = {255, 255, 255};  // Farbeffekt und Farbe (nur fuer fx = 3)
   uint8_t mode = 0, fit = 0;               // fit: 0 = Fuellen (Zuschnitt), 1 = Einpassen (Seitenverhaeltnis, Rand schwarz)
+  uint8_t motion = 0;                      // Bewegungseffekt (Mv aus bildmotion.h), 0 = keiner
   std::vector<uint16_t> delay_ms;           // je Bild
   std::shared_ptr<const std::vector<uint8_t>> rgb;  // n * w * h * 3
 };
@@ -41,6 +43,7 @@ struct Meta {
   int w = 0, h = 0, n = 0;
   uint8_t mode = 0, fit = 0;
   uint8_t fx = 0, col[3] = {255, 255, 255};
+  uint8_t motion = 0;
   uint32_t bytes = 0;
 };
 
@@ -52,9 +55,9 @@ class Store {
   bool set_dir(const std::string &dir, const std::string &owner_like = "");
   std::string list_json();
   // Bild aus RGB-Daten (w*h*3 Bytes) bzw. aus einer GIF-Datei ablegen. Rueckgabe: id, bei Fehler "" und err.
-  std::string add_rgb(const std::string &name, int mode, int fit, int w, int h, const uint8_t *rgb, size_t len, std::string &err, int fx = 0, int col = 0xFFFFFF);
-  std::string add_gif(const std::string &name, int mode, int fit, const uint8_t *d, size_t len, std::string &err, int fx = 0, int col = 0xFFFFFF);
-  bool update(const std::string &id, int mode, int fit, const std::string *name, int fx = -1, int col = -1);  // -1 = nicht aendern; col = 0xRRGGBB
+  std::string add_rgb(const std::string &name, int mode, int fit, int w, int h, const uint8_t *rgb, size_t len, std::string &err, int fx = 0, int col = 0xFFFFFF, int motion = 0);
+  std::string add_gif(const std::string &name, int mode, int fit, const uint8_t *d, size_t len, std::string &err, int fx = 0, int col = 0xFFFFFF, int motion = 0);
+  bool update(const std::string &id, int mode, int fit, const std::string *name, int fx = -1, int col = -1, int motion = -1);  // -1 = nicht aendern; col = 0xRRGGBB
   bool remove(const std::string &id);
   bool set_current(const std::string &id);
   std::shared_ptr<const Image> current();
@@ -65,7 +68,7 @@ class Store {
 
  private:
   std::string path_of(const std::string &id) const { return dir_ + "/" + id + ".cimg"; }
-  std::string write_new(const std::string &name, int mode, int fit, int fx, int col, int w, int h, int n, const std::vector<uint16_t> &delays, const uint8_t *rgb, std::string &err);
+  std::string write_new(const std::string &name, int mode, int fit, int fx, int col, int motion, int w, int h, int n, const std::vector<uint16_t> &delays, const uint8_t *rgb, std::string &err);
   std::shared_ptr<Image> read_image(const std::string &id) const;
   bool read_meta(const std::string &id, Meta &m) const;
   void give_owner(const std::string &path) const;
@@ -92,6 +95,8 @@ class BildAnim : public InputAnimation {
   // Zum Testen: Bildkoordinate (0..1) des Pixels (u,v) der Flaeche im aktuellen Modus; false = dort bleibt es schwarz
   bool uv_of(int face, int u, int v, float &ou, float &ov) const;
   int mode() const { return img_ ? img_->mode : -1; }
+  int motion() const { return img_ ? img_->motion : 0; }
+  const BildMotion &motion_state() const { return motion_; }
 
  private:
   void reload();
@@ -109,6 +114,8 @@ class BildAnim : public InputAnimation {
   float up_s_[3] = {0.57735027f, 0.57735027f, 0.57735027f};  // geglaettete "Oben"-Richtung (Wuerfelsystem)
   float rot_[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};               // Drehung Oben -> Ruhelage (Horizon)
   float pulse_ = 0;
+  BildMotion motion_;
+  std::vector<uint8_t> cells_, cells2_;   // Zellspeicher vor und nach dem Bewegungseffekt (nur bei aktivem Effekt)
 };
 
 }  // namespace bild

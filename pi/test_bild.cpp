@@ -439,12 +439,12 @@ int main() {
     std::string bmp;
     CHECK(st.thumb_bmp(id, bmp));
     CHECK((uint8_t)bmp[54] == 195 && (uint8_t)bmp[55] == 136 && (uint8_t)bmp[56] == 17);
-    // alte Dateien (CIM1, 44 Bytes Kopf) werden beim Start umgeschrieben
+    // alte Dateien (CIM1, 44 Bytes Kopf) werden beim Start umgeschrieben (Bewegung dann 0)
     const std::string fn = dir + "/fx/" + id + ".cimg";
     std::vector<uint8_t> raw;
     { FILE *fp = fopen(fn.c_str(), "rb"); fseek(fp, 0, SEEK_END); raw.resize((size_t)ftell(fp)); fseek(fp, 0, SEEK_SET); CHECK(fread(raw.data(), 1, raw.size(), fp) == raw.size()); fclose(fp); }
     std::vector<uint8_t> old(raw.begin(), raw.begin() + 44);
-    old.insert(old.end(), raw.begin() + 48, raw.end());
+    old.insert(old.end(), raw.begin() + 52, raw.end());
     memcpy(old.data(), "CIM1", 4);
     { FILE *fp = fopen(fn.c_str(), "wb"); fwrite(old.data(), 1, old.size(), fp); fclose(fp); }
     CHECK(st.set_dir(dir + "/fx"));
@@ -458,6 +458,69 @@ int main() {
     handle_api("GET", "/api/img/set", "id=0001&fx=1&col=zz", "", rr);   // ungueltige Farbe wird ignoriert
     CHECK(rr.status == 200 && rr.body.find("\"fx\":1") != std::string::npos && rr.body.find("\"col\":\"ffffff\"") != std::string::npos);
     printf("Farbeffekte in Ordnung\n");
+  }
+
+  // ---------------------------------------------------------------- Bewegung
+  {
+    Store &st = store();
+    st.set_dir(dir + "/mv");
+    std::string e;
+    std::vector<uint8_t> img = test_pattern_rgb(64, 64);
+    const std::string id = st.add_rgb("Logo", kFlat, 0, 64, 64, img.data(), img.size(), e, 0, 0xFFFFFF, kMvDust);
+    CHECK(!id.empty());
+    CHECK(st.list_json().find("\"mv\":3") != std::string::npos);
+    CHECK(st.current() && st.current()->motion == kMvDust);
+    CHECK(st.update(id, -1, -1, nullptr, -1, -1, kMvSpin));
+    CHECK(st.current()->motion == kMvSpin);
+    CHECK(st.update(id, -1, -1, nullptr, -1, -1, 99));   // ungueltig: bleibt
+    CHECK(st.current()->motion == kMvSpin);
+    CHECK(st.set_dir(dir + "/mv"));                       // bleibt nach Neustart erhalten
+    CHECK(st.current()->motion == kMvSpin);
+    // alte Dateien (CIM2, 48 Bytes Kopf) werden umgeschrieben, Bewegung 0, Bild unveraendert
+    const std::string fn = dir + "/mv/" + id + ".cimg";
+    std::vector<uint8_t> raw;
+    { FILE *fp = fopen(fn.c_str(), "rb"); fseek(fp, 0, SEEK_END); raw.resize((size_t)ftell(fp)); fseek(fp, 0, SEEK_SET); CHECK(fread(raw.data(), 1, raw.size(), fp) == raw.size()); fclose(fp); }
+    std::vector<uint8_t> old(raw.begin(), raw.begin() + 48);
+    old.insert(old.end(), raw.begin() + 52, raw.end());
+    memcpy(old.data(), "CIM2", 4);
+    { FILE *fp = fopen(fn.c_str(), "wb"); fwrite(old.data(), 1, old.size(), fp); fclose(fp); }
+    CHECK(st.set_dir(dir + "/mv"));
+    CHECK(st.count() == 1 && st.current() && st.current()->name == "Logo" && st.current()->motion == 0);
+    CHECK(st.current()->w == 64 && st.current()->rgb->size() == img.size() && *st.current()->rgb == img);
+    // HTTP
+    ApiReply rr;
+    handle_api("POST", "/api/img/up", "name=Y&kind=rgb&w=64&h=64&mv=5", std::string((const char *)img.data(), img.size()), rr);
+    CHECK(rr.status == 200 && rr.body.find("\"mv\":5") != std::string::npos);
+    rr = ApiReply();
+    handle_api("GET", "/api/img/set", "id=0001&mv=8", "", rr);
+    CHECK(rr.status == 200 && rr.body.find("\"mv\":8") != std::string::npos);
+    // Anzeige: ohne Effekt gleiches Bild wie mit Effekt zu Beginn, spaeter anders; kein Effekt aendert nichts
+    st.update(id, -1, -1, nullptr, -1, -1, kMvNone);
+    auto an0 = make_by_name("bild", pi_layout::blocks);
+    Frame f0, f1;
+    an0->update(16); an0->render(f0);
+    st.update(id, -1, -1, nullptr, -1, -1, kMvSwirl);
+    auto an1 = make_by_name("bild", pi_layout::blocks);
+    an1->update(16); an1->render(f1);
+    int d0 = 0;
+    for (int face = 0; face < 6; face++)
+      for (int y = 0; y < 64; y += 3)
+        for (int x = 0; x < 64; x += 3) {
+          const Rgb a = f0.get_phys(face, x, y), b = f1.get_phys(face, x, y);
+          if (std::abs(a.r - b.r) + std::abs(a.g - b.g) + std::abs(a.b - b.b) > 6) d0++;
+        }
+    CHECK(d0 == 0);   // Wirbel steht anfangs
+    for (int i = 0; i < 700; i++) an1->update(16);   // 11 s: mitten im Zusammensetzen oder wieder komplett, jedenfalls in Bewegung gewesen
+    // genau in der Luecke des Wirbels ist das Bild leer
+    auto an2 = make_by_name("bild", pi_layout::blocks);
+    for (int i = 0; i < 338; i++) an2->update(16);   // 3.0 s Stand + 2.2 s Aufloesen + 0.2 s Luecke = 5.4 s
+    an2->render(f1);
+    long sum = 0;
+    for (int face = 0; face < 6; face++)
+      for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++) { const Rgb c = f1.get_phys(face, x, y); sum += c.r + c.g + c.b; }
+    CHECK(sum == 0);
+    printf("Bewegung in Ordnung\n");
   }
 
   rmdir_all(dir);

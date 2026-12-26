@@ -127,6 +127,7 @@ class MainActivity : Activity() {
     private lateinit var upModeBox: LinearLayout
     private lateinit var upFitBox: LinearLayout
     private lateinit var upFxBox: LinearLayout
+    private lateinit var upMvBox: LinearLayout
     private lateinit var upNameEdit: EditText
 
     private val autoChoices = listOf(0 to "Aus", 10 to "10 s", 30 to "30 s", 60 to "1 min", 300 to "5 min")
@@ -1670,7 +1671,7 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- Eigene Bilder (Galerie)
 
-    private class ImgMeta(val id: String, val name: String, val w: Int, val h: Int, val n: Int, val mode: Int, val fit: Int, val fx: Int, val col: Int)
+    private class ImgMeta(val id: String, val name: String, val w: Int, val h: Int, val n: Int, val mode: Int, val fit: Int, val fx: Int, val col: Int, val mv: Int = 0)
 
     private val imgList = ArrayList<ImgMeta>()
     private var imgCur = ""
@@ -1678,6 +1679,7 @@ class MainActivity : Activity() {
     private var upMode = 0
     private var upFit = 0
     private var upFx = 0
+    private var upMv = 0
     private var upCol = 0xFF8C00
     private var uploading = false
     private val thumbCache = HashMap<String, Bitmap>()
@@ -1695,6 +1697,20 @@ class MainActivity : Activity() {
         "Invertiert: Alle Farben umgekehrt (Negativ), dunkle Reste werden ganz schwarz.",
         "Schwarzweiß: Das Bild in Graustufen.",
         "Einfarbig: Das Bild wird in der gewählten Farbe gezeigt, die Helligkeit bleibt."
+    )
+    private val mvNames = listOf("Keine", "Drehen", "Wippen", "Staub", "Explosion", "Wirbel", "Glitch", "Wellen", "Pulsieren", "Glanz", "Zufall")
+    private val mvInfo = listOf(
+        "Keine: Das Bild steht still.",
+        "Drehen: Das Bild dreht sich langsam um die Hochachse des Cubes.",
+        "Wippen: Das Bild wippt sanft hin und her.",
+        "Staub: Das Bild bleibt kurz stehen, zerfällt zu Staub und baut sich wieder auf.",
+        "Explosion: Das Bild zerplatzt nach außen und fliegt wieder zusammen.",
+        "Wirbel: Das Bild löst sich in einem Wirbel auf und baut sich wieder auf.",
+        "Glitch: Das Bild stört sich kurz mit Digitalfehlern und verschwindet im Rauschen.",
+        "Wellen: Wellen laufen durch das Bild.",
+        "Pulsieren: Das Bild pulsiert in der Helligkeit.",
+        "Glanz: Ein Glanzlicht läuft über das Bild.",
+        "Zufall: Die Effekte wechseln nach und nach von selbst."
     )
     private val palette = listOf(0xFF2020, 0xFF8C00, 0xFFE000, 0x20E040, 0x00E0E0, 0x2060FF, 0xB050FF, 0xFF40B0, 0xFFFFFF)
     private fun hex6(c: Int): String = String.format("%06x", c and 0xFFFFFF)
@@ -1762,7 +1778,7 @@ class MainActivity : Activity() {
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
             imgList.add(ImgMeta(o.optString("id"), o.optString("name"), o.optInt("w"), o.optInt("h"), o.optInt("n", 1), o.optInt("mode"), o.optInt("fit"),
-                o.optInt("fx"), o.optString("col", "ffffff").toIntOrNull(16) ?: 0xFFFFFF))
+                o.optInt("fx"), o.optString("col", "ffffff").toIntOrNull(16) ?: 0xFFFFFF, o.optInt("mv")))
         }
         imgCur = js.optString("cur", "")
         val keys = imgList.map { thumbKey(it) }.toSet()
@@ -1805,6 +1821,19 @@ class MainActivity : Activity() {
         return box
     }
 
+    private fun mvChips(cur: Int, onPick: (Int) -> Unit): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var i = 0
+        while (i < mvNames.size) {
+            val views = ArrayList<View>()
+            for (k in i until minOf(i + 3, mvNames.size)) views.add(chip(mvNames[k], cur == k) { onPick(k) })
+            while (views.size < 3) views.add(View(this))
+            box.addView(row(*views.toTypedArray()), LinearLayout.LayoutParams(MATCH, WRAP))
+            i += 3
+        }
+        return box
+    }
+
     private fun colorRow(cur: Int, onPick: (Int) -> Unit): View {
         val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         for (c in palette) {
@@ -1830,6 +1859,9 @@ class MainActivity : Activity() {
         upFxBox.addView(fxChips(upFx) { upFx = it; renderUpOptions() }, LinearLayout.LayoutParams(MATCH, WRAP))
         upFxBox.addView(label(fxInfo[upFx.coerceIn(0, 3)], 12f, dim), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
         if (upFx == 3) upFxBox.addView(colorRow(upCol) { upCol = it; renderUpOptions() }, LinearLayout.LayoutParams(MATCH, WRAP))
+        upMvBox.removeAllViews()
+        upMvBox.addView(mvChips(upMv) { upMv = it; renderUpOptions() }, LinearLayout.LayoutParams(MATCH, WRAP))
+        upMvBox.addView(label(mvInfo[upMv.coerceIn(0, mvNames.size - 1)], 12f, dim), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
     }
 
     private fun loadThumb(key: String, id: String, iv: ImageView) {
@@ -1905,6 +1937,9 @@ class MainActivity : Activity() {
         galSel.addView(fxChips(m.fx) { setImg(m.id, "fx=$it&col=${hex6(m.col)}") }, lp(2))
         galSel.addView(label(fxInfo[m.fx.coerceIn(0, 3)], 12f, dim), lp(4))
         if (m.fx == 3) galSel.addView(colorRow(m.col) { setImg(m.id, "fx=3&col=${hex6(it)}") }, lp(2))
+        galSel.addView(label("Bewegung", 12f, dim), lp(10))
+        galSel.addView(mvChips(m.mv) { setImg(m.id, "mv=$it") }, lp(2))
+        galSel.addView(label(mvInfo[m.mv.coerceIn(0, mvNames.size - 1)], 12f, dim), lp(4))
         galSel.addView(row(
             button("Zeigen") { showImg(m.id) },
             button("Umbenennen") { renameDialog(m) },
@@ -2023,11 +2058,11 @@ class MainActivity : Activity() {
         return out
     }
 
-    private fun uploadOne(u: Uri, name: String, mode: Int, fit: Int, fx: Int, col: Int): JSONObject {
+    private fun uploadOne(u: Uri, name: String, mode: Int, fit: Int, fx: Int, col: Int, mv: Int): JSONObject {
         val stream = contentResolver.openInputStream(u) ?: throw Exception("Datei nicht lesbar")
         val bytes = stream.use { it.readBytes() }
         if (bytes.size > 40_000_000) throw Exception("Datei zu groß")
-        val q = "name=${enc(name)}&mode=$mode&fit=$fit&fx=$fx&col=${hex6(col)}"
+        val q = "name=${enc(name)}&mode=$mode&fit=$fit&fx=$fx&mv=$mv&col=${hex6(col)}"
         val body: ByteArray
         val path: String
         if (bytes.size > 6 && String(bytes, 0, 4, Charsets.ISO_8859_1) == "GIF8") {
@@ -2061,6 +2096,7 @@ class MainActivity : Activity() {
         val mode = upMode
         val fit = upFit
         val fx = upFx
+        val mv = upMv
         val col = upCol
         val typed = upNameEdit.text.toString().trim()
         io.execute {
@@ -2071,7 +2107,7 @@ class MainActivity : Activity() {
                 ui.post { galStatus.setTextColor(dim); galStatus.text = "Lade hoch ${i + 1} von ${uris.size}: $fname …" }
                 val nm = if (uris.size == 1 && typed.isNotEmpty()) typed else fname.substringBeforeLast('.', fname)
                 try {
-                    val js = uploadOne(u, nm.ifBlank { "Bild" }, mode, fit, fx, col)
+                    val js = uploadOne(u, nm.ifBlank { "Bild" }, mode, fit, fx, col, mv)
                     done++
                     ui.post { selImg = js.optString("new", selImg); applyImgList(js) }
                 } catch (e: Exception) {
@@ -2102,6 +2138,7 @@ class MainActivity : Activity() {
         upModeBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         upFitBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         upFxBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        upMvBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         galGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         galSel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2119,6 +2156,8 @@ class MainActivity : Activity() {
         newCard.addView(label(fitInfo, 12f, dim), lp(4))
         newCard.addView(label("Farbe", 12f, dim), lp(8))
         newCard.addView(upFxBox, lp(2))
+        newCard.addView(label("Bewegung", 12f, dim), lp(8))
+        newCard.addView(upMvBox, lp(2))
         newCard.addView(upNameEdit, lp(10))
         newCard.addView(addBtn, lp(10))
         newCard.addView(galStatus, lp(6))

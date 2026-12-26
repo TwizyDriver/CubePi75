@@ -300,9 +300,11 @@ Darstellung je Bild (Zahl `mode` in der Schnittstelle):
 
 Farbe je Bild (`fx`): 0 Original, 1 Invertiert, 2 Schwarzweiss, 3 Einfarbig (Helligkeit des Bildes in der Farbe `col`, Hex `rrggbb`). Wird beim Anzeigen gerechnet, die Bilddatei bleibt unveraendert. Dateien aus der ersten Fassung (`CIM1`) werden beim Start automatisch umgeschrieben.
 
+Bewegung je Bild (`mv`, seit 26.12.): 0 Keine, 1 Drehen, 2 Wippen, 3 Staub, 4 Explosion, 5 Wirbel, 6 Glitch, 7 Wellen, 8 Pulsieren, 9 Glanz, 10 Zufall (wechselt von selbst zwischen den Effekten). Die Effekte werden auf das fertig berechnete Bild gelegt und gelten deshalb fuer alle Darstellungen, Farben und GIFs. Staub, Explosion, Wirbel und Glitch laufen als Ablauf mit Pause: Das Bild steht ein paar Sekunden, loest sich auf, ist kurz weg und baut sich wieder auf. Drehen, Wippen, Wellen, Pulsieren und Glanz laufen ununterbrochen. Jeder Ablauf beginnt mit dem unveraenderten Bild. Rechenzeit der Effekte auf dem PC unter 1 ms je Bild. Die Bilddateien tragen jetzt den Kopf `CIM3` (52 Byte, Bewegung bei Byte 48); aeltere Dateien (`CIM1`, `CIM2`) werden beim Start automatisch umgeschrieben.
+
 GIFs laufen mit ihren Bilddauern (maximal 100 Bilder, laengste Seite 128 Pixel, Datei bis 12 MB). Standbilder werden vom Handy/Browser auf hoechstens 256 Pixel verkleinert und als RGB geschickt.
 
-Schnittstelle (alle unter `/api/img/`): `list` (GET), `up` (POST, Query `name`, `mode` 0-3, `fit` 0/1, `fx` 0-3, `col`, `kind=rgb&w=&h=` oder `kind=gif`, Rumpf = Rohdaten), `show?id=`, `set?id=&mode=&fit=&fx=&col=&name=`, `del?id=`, `thumb?id=` (BMP). Der Zustand `/api/state` enthaelt `"img"` (gezeigtes Bild).
+Schnittstelle (alle unter `/api/img/`): `list` (GET), `up` (POST, Query `name`, `mode` 0-3, `fit` 0/1, `fx` 0-3, `mv` 0-10, `col`, `kind=rgb&w=&h=` oder `kind=gif`, Rumpf = Rohdaten), `show?id=`, `set?id=&mode=&fit=&fx=&mv=&col=&name=`, `del?id=`, `thumb?id=` (BMP). Der Zustand `/api/state` enthaelt `"img"` (gezeigtes Bild).
 
 ### Pac-Man (`pacman`, seit 23.12.)
 

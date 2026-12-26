@@ -72,15 +72,15 @@ bool handle_api(const std::string &method, const std::string &path, const std::s
     std::string name = "Bild", kind = "rgb", tmp;
     if (qget(query, "name", tmp) && !clean_name(tmp).empty()) name = tmp;
     if (qget(query, "kind", tmp)) kind = tmp;
-    const int mode = qint(query, "mode", 0), fit = qint(query, "fit", 0), fx = qint(query, "fx", 0);
+    const int mode = qint(query, "mode", 0), fit = qint(query, "fit", 0), fx = qint(query, "fx", 0), mv = qint(query, "mv", 0);
     const int colq = qcolor(query, "col"), col = colq < 0 ? 0xFFFFFF : colq;
     std::string e, nid;
     if (body.empty()) { err(r, 400, "leerer Inhalt"); return true; }
     if (kind == "gif") {
-      nid = st.add_gif(name, mode, fit, (const uint8_t *)body.data(), body.size(), e, fx, col);
+      nid = st.add_gif(name, mode, fit, (const uint8_t *)body.data(), body.size(), e, fx, col, mv);
     } else if (kind == "rgb") {
       const int w = qint(query, "w", 0), h = qint(query, "h", 0);
-      nid = st.add_rgb(name, mode, fit, w, h, (const uint8_t *)body.data(), body.size(), e, fx, col);
+      nid = st.add_rgb(name, mode, fit, w, h, (const uint8_t *)body.data(), body.size(), e, fx, col, mv);
     } else {
       err(r, 400, "unbekannte Art");
       return true;
@@ -96,7 +96,7 @@ bool handle_api(const std::string &method, const std::string &path, const std::s
   } else if (op == "set" && (method == "GET" || method == "POST")) {
     std::string nm;
     const bool has_name = qget(query, "name", nm);
-    if (!st.update(id, qint(query, "mode", -1), qint(query, "fit", -1), has_name ? &nm : nullptr, qint(query, "fx", -1), qcolor(query, "col"))) { err(r, 404, "Bild nicht gefunden"); return true; }
+    if (!st.update(id, qint(query, "mode", -1), qint(query, "fit", -1), has_name ? &nm : nullptr, qint(query, "fx", -1), qcolor(query, "col"), qint(query, "mv", -1))) { err(r, 404, "Bild nicht gefunden"); return true; }
     r.body = st.list_json();
   } else if (op == "del" && (method == "GET" || method == "POST")) {
     if (!st.remove(id)) { err(r, 404, "Bild nicht gefunden"); return true; }

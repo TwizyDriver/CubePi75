@@ -53,6 +53,7 @@ Nicht getestet: Der Code wurde ohne Android-SDK geschrieben und nie gebaut oder 
 - Ein Bild antippen zeigt es auf CubePi75. Darunter lassen sich Darstellung (Standard, Vertex, Flat, Horizon) und Anpassung (Füllen, Einpassen) später ändern, außerdem Umbenennen und Löschen.
 - Darstellungen: Rundum läuft rundherum über den ganzen Cube, Um die Ecke wickelt das Bild um eine Ecke, Jede Seite zeigt das ganze Bild auf jeder Fläche, Aufrecht bleibt an der Schwerkraft ausgerichtet (braucht den Lagesensor).
 - Farbe (ab Version 1.5): Original, Invertiert, Schwarzweiß oder Einfarbig (das Bild wird in einer Farbe deiner Wahl gezeigt, die Helligkeit bleibt). Das lässt sich auch später für jedes Bild ändern.
+- Bewegung (ab Version 1.12): Keine, Drehen, Wippen, Staub, Explosion, Wirbel, Glitch, Wellen, Pulsieren, Glanz oder Zufall. Staub, Explosion, Wirbel und Glitch lassen das Bild nach ein paar Sekunden zerfallen und wieder aufbauen, die anderen laufen ununterbrochen. Auch das lässt sich später für jedes Bild ändern (braucht Firmware 1.14).
 - Fotos werden auf dem Handy auf höchstens 256 Pixel verkleinert. GIFs gehen unverändert an CubePi75 (bis 12 MB) und laufen mit ihren Bilddauern.
 - Die Bilder liegen auf dem Pi im Ordner `~/pitest/bilder/` und sind auch über die Webseite von CubePi75 erreichbar.
 

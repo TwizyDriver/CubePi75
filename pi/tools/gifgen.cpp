@@ -11,7 +11,10 @@
 #include <string>
 #include <vector>
 
+#include <unistd.h>
+
 #include "audio.h"
+#include "bild.h"
 #include "energy.h"
 #include "motion_sim.h"
 #include "pi_layout.h"
@@ -29,7 +32,31 @@ int main(int argc, char **argv) {
   const std::string out = argv[5];
   const int S = argc > 6 ? atoi(argv[6]) : 240;
   std::unique_ptr<Animation> an;
-  if (name == "energie") an = std::make_unique<EnergyViz>(pi_layout::blocks);   // nicht in der Namensliste (braucht Energiedaten)
+  if (name.rfind("bild:", 0) == 0) {
+    // bild:<Modus 0..3>:<Bewegung 0..10>  zeigt ein selbst gezeichnetes Beispiel-Emblem (Stern im Ring) mit dem gewaehlten Modus und Effekt
+    int mode = 2, mv = 0;
+    sscanf(name.c_str(), "bild:%d:%d", &mode, &mv);
+    char tmpl[] = "/tmp/ggbildXXXXXX";
+    const char *dir = mkdtemp(tmpl);
+    if (!dir) { perror("mkdtemp"); return 1; }
+    cube::bild::store().set_dir(dir);
+    const int N = 128;
+    std::vector<uint8_t> im((size_t)N * N * 3, 0);
+    for (int y = 0; y < N; y++)
+      for (int x = 0; x < N; x++) {
+        const float dx = (x + 0.5f) / N * 2 - 1, dy = (y + 0.5f) / N * 2 - 1;
+        const float r = std::hypot(dx, dy), a = std::atan2(dy, dx);
+        const float star = 0.62f * (0.55f + 0.45f * std::cos(5.0f * (a + 1.5707963f)) * 0.5f + 0.2f);   // fuenfzackiger Stern
+        uint8_t *p = &im[((size_t)y * N + x) * 3];
+        if (r < star * 0.92f) { p[0] = 255; p[1] = (uint8_t)(150 + 90 * (0.5f - dy * 0.5f)); p[2] = 30; }
+        else if (r > 0.80f && r < 0.94f) { p[0] = 30; p[1] = (uint8_t)(140 + 110 * (0.5f + dx * 0.5f)); p[2] = 255; }
+      }
+    std::string e;
+    const std::string id = cube::bild::store().add_rgb("Emblem", mode, 0, N, N, im.data(), im.size(), e, 0, 0xFFFFFF, mv);
+    if (id.empty()) { fprintf(stderr, "Bild: %s\n", e.c_str()); return 1; }
+    cube::bild::store().set_current(id);
+    an = make_by_name("bild", pi_layout::blocks);
+  } else if (name == "energie") an = std::make_unique<EnergyViz>(pi_layout::blocks);   // nicht in der Namensliste (braucht Energiedaten)
   else an = make_by_name(name.c_str(), pi_layout::blocks);
   if (!an) { fprintf(stderr, "unbekannt: %s\n", name.c_str()); return 1; }
 
