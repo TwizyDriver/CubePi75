@@ -38,6 +38,9 @@ class Server {
   bool running() const { return fd_ >= 0; }
   // Offene Auftraege der Webseite holen (true, wenn welche da waren).
   bool poll(cube::WebCmd &out);
+  // Auftrag von aussen (z. B. Home-Assistant-Schnittstelle) wie einen Auftrag der Webseite einreihen; Zustand der letzten publish() lesen.
+  void inject(const cube::WebCmd &c) { std::lock_guard<std::mutex> g(mu_); pending_.merge(c); }
+  void snapshot(int &anim, int &bright) { std::lock_guard<std::mutex> g(mu_); anim = anim_; bright = bright_; }
   void publish(int anim, int bright, int auto_s, float fps, const char *status);
   // Ordner der Dateien von cube-net.sh (net_status, net_result, wifi_list, wifi_saved, net_request), z. B. /run/cube. Leer = keine WLAN-Seite.
   void set_net_dir(const std::string &d) { net_dir_ = d; }

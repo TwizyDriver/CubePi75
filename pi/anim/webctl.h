@@ -14,8 +14,9 @@ struct WebCmd {
   int auto_s = -1;       // >= 0: Auto-Wechsel in Sekunden, 0 = aus
   int imu = -1;          // 0 = Lagesensor ausschalten (simulierte Bewegung), 1 = einschalten, -1 = nichts aendern
   int audio = -1;        // 0 = Tonempfang ausschalten, 1 = einschalten, -1 = nichts aendern
+  int power = -1;        // 0 = Wuerfel dunkel (wie Zeitplan "aus"), 1 = wieder an, -1 = nichts aendern
 
-  bool any() const { return anim >= 0 || next || prev || step || bright >= 0 || auto_s >= 0 || imu >= 0 || audio >= 0; }
+  bool any() const { return anim >= 0 || next || prev || step || bright >= 0 || auto_s >= 0 || imu >= 0 || audio >= 0 || power >= 0; }
   // Zwei Auftraege zusammenfassen: Direktwerte (anim, bright, auto_s) gewinnt der spaetere, Zaehler addieren sich (max. 50).
   // Eine direkt gewaehlte Animation macht fruehere weiter/zurueck-Zaehler hinfaellig.
   void merge(const WebCmd &o);

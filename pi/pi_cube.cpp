@@ -47,6 +47,7 @@
 #include "pi_test.h"
 #include "pi_audio.h"
 #include "pi_web.h"
+#include "haapi.h"
 #include "registry.h"
 #include "startlogo.h"
 #include "timerviz.h"
@@ -272,6 +273,7 @@ static void usage() {
       "  --dry          Trockenlauf: alles wie sonst, aber ohne Matrix/GPIO (auch ohne root, zum Testen der Webseite)\n"
       "  --web          Handy-Bedienung: Webseite im WLAN (Standard Port 80), Animationen und Shader auswaehlbar\n"
       "  --web-port N   anderer Port fuer --web (z. B. 8080 ohne root)\n"
+      "  --ha-port N    Port der Home-Assistant-Schnittstelle (ESPHome-API, Standard 6053 mit --web); --no-ha schaltet sie ab\n"
       "  --net-status DATEI  beim Start das WLAN-Symbol zeigen, solange DATEI (schreibt cube-net.sh) \"suche\" sagt; verbunden = gruen, hotspot = durchgestrichen;\n"
       "                 danach laeuft die letzte Animation. Fehlt die Datei, startet sofort die Animation.\n"
       "  --fw-status F  Statusdatei des Firmware-Updates (Standard /run/cube/fw_status, leer = ohne): zeigt Prozent und Balken auf dem Wuerfel\n"
@@ -417,6 +419,7 @@ int main(int argc, char **argv) {
   bool fav_on = false;
   bool no_startlogo = false, no_sim = false, bench = false, list = false, use_gl = false, dry = false, test_on = false, web_on = false, seconds_given = false;
   int web_port = 80;
+  int ha_port = 6053;   // Home-Assistant-Schnittstelle (ESPHome native API), mit --web; 0 = aus
   int audio_port = 0, audio_delay_ms = 0;  // --audio-udp, --audio-delay
   std::string fw_file = "/run/cube/fw_status";  // --fw-status: Zustand des Firmware-Updates (leer = ohne)
   std::string net_file;  // --net-status
@@ -439,6 +442,8 @@ int main(int argc, char **argv) {
     else if (!strcmp(a, "--dry")) dry = true;
     else if (!strcmp(a, "--test")) test_on = true;
     else if (!strcmp(a, "--web")) web_on = true;
+    else if (!strcmp(a, "--ha-port")) ha_port = atoi(need(a));
+    else if (!strcmp(a, "--no-ha")) ha_port = 0;
     else if (!strcmp(a, "--web-port")) { web_on = true; web_port = atoi(need(a)); }
     else if (!strcmp(a, "--net-status")) net_file = need(a);
     else if (!strcmp(a, "--fw-status")) fw_file = need(a);
@@ -607,6 +612,7 @@ int main(int argc, char **argv) {
 
   // Webserver auch vor der Matrix binden (Port 80 braucht root, das die Bibliothek gleich abgibt)
   piweb::Server web;
+  cube::ha::Server ha_server;
   if (web_on) {
     std::vector<std::string> labels;
     for (const auto &e : entries) labels.push_back(e.label);
@@ -620,6 +626,31 @@ int main(int argc, char **argv) {
     if (!web.start(web_port, labels, err)) { fprintf(stderr, "Webserver: %s\n", err.c_str()); return 1; }
     const std::string ip = piweb::local_ip();
     printf("Handy-Bedienung: http://%s%s\n", ip.empty() ? "<Adresse des Pi>" : ip.c_str(), web_port == 80 ? "" : (":" + std::to_string(web_port)).c_str());
+    if (ha_port > 0) {   // Home Assistant: Wuerfel als ESPHome-Geraet (Licht, Animation, Nachtruhe, Timer ...)
+      cube::ha::Bridge hb;
+      hb.state = [&web]() {
+        cube::ha::State st;
+        int a = 0, b = 0;
+        web.snapshot(a, b);
+        cube::AlarmHub &hub = cube::alarm_hub();
+        st.anim = a;
+        st.bright = b;
+        st.on = !hub.blank();
+        const cube::PlanEntry p6 = hub.plan(6), p7 = hub.plan(7);
+        st.night = p6.on && p7.on;
+        const cube::TimerSnap ts = hub.timer();
+        st.timer_min = ts.active ? (int)std::ceil(ts.left_s / 60.0) : 0;
+        st.ring = hub.ring().on;
+        return st;
+      };
+      hb.inject = [&web](const cube::WebCmd &c) { web.inject(c); };
+      std::string herr;
+      if (!ha_server.start(ha_port, labels, hb, herr)) fprintf(stderr, "Home-Assistant-Schnittstelle: %s (Rest laeuft weiter)\n", herr.c_str());
+      else {
+        printf("Home Assistant: ESPHome-Geraet auf Port %d (Integration ESPHome, Adresse %s)%s\n", ha_port, ip.empty() ? "<Adresse des Pi>" : ip.c_str(),
+               ha_server.write_avahi_service() ? ", mDNS-Eintrag da" : "");
+      }
+    }
   }
 
   // IMU vor der Matrix oeffnen (die Bibliothek gibt gleich die Root-Rechte ab, das offene Geraet bleibt benutzbar)
@@ -916,6 +947,7 @@ int main(int argc, char **argv) {
         if (matrix) matrix->SetBrightness((uint8_t)pct);
       }
       if (wc.auto_s >= 0) autocycle.set(wc.auto_s);
+      if (wc.power >= 0) { plan_blank = (wc.power == 0); cube::alarm_hub().set_blank(plan_blank); }   // Licht aus/an (Home Assistant, /api/set?power=)
       if (wc.audio >= 0 && audio) { audio->set_enabled(wc.audio != 0); printf("Ton: per Webseite %s.\n", wc.audio ? "eingeschaltet" : "ausgeschaltet"); fflush(stdout); }
       if (wc.imu >= 0 && imu_reader) {
         imu_enabled = wc.imu != 0;
@@ -1072,6 +1104,7 @@ int main(int argc, char **argv) {
     const double used = ms_since(t0);
     if (used < frame_ms) std::this_thread::sleep_for(std::chrono::microseconds((long)((frame_ms - used) * 1000.0)));
   }
+  ha_server.stop();
   web.stop();
   if (matrix) matrix->Clear();
   printf("Beendet.\n");

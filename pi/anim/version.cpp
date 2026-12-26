@@ -2,6 +2,6 @@
 
 namespace cube {
 
-const char *const kVersion = "1.23";
+const char *const kVersion = "1.24";
 
 }  // namespace cube

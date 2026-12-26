@@ -356,6 +356,18 @@ Schnittstelle (alle unter `/api/img/`): `list` (GET), `up` (POST, Query `name`, 
 
 **Schnittstelle (fuer Skripte, auch per GET):** `GET /api/alarm` (Status), `POST /api/timer/start?s=1..359999&view=sanduhr|zahl`, `/api/timer/pause`, `/api/timer/resume`, `/api/timer/stop`, `/api/timer/add?s=-3600..3600`, `/api/alarm/set?i=0..7&on=0|1&h=..&m=..&days=0..127` (Mo=1 ... So=64), `/api/alarm/clear?i=`, `/api/alarm/dismiss`, `/api/alarm/snooze?min=1..60`, `/api/sand/set?mode=0..2&dur=5..5940`, `/api/plan/set?i=0..7&on=0|1&h=&m=&days=&mode=off|on&bright=0..100&anim=<name>` (nur die angegebenen Felder aendern sich), `/api/plan/clear?i=`; der Status (`/api/alarm`) enthaelt `plans` und `blank`. Code: `anim/alarm.*` (Zustand, Wecker, Speicherung), `anim/timerviz.*` (Sanduhr, Timer-Anzeige, Alarm), `anim/alarmweb.*` (Schnittstelle); Test `test_alarm.cpp`. Vorschaubilder: `tools/gifgen sanduhr ...`.
 
+## 7e. Home Assistant (seit 1.24)
+
+Der Wuerfel spricht die **native API von ESPHome** (unverschluesselt, TCP-Port 6053, wird mit `--web` automatisch gestartet; `--ha-port N` aendert den Port, `--no-ha` schaltet sie ab). Er erscheint in Home Assistant wie ein ESPHome-Geraet:
+
+- **Automatisch:** `pi_cube` legt beim Start (als root) `/etc/avahi/services/cube75-esphome.service` an (mDNS `_esphomelib._tcp`); Home Assistant meldet dann "Neu gefunden: cube75" unter Einstellungen, Geraete und Dienste. Fehlt avahi, geht es von Hand: Integration **ESPHome** hinzufuegen, Adresse `Cube75.local` oder die IP, Port 6053, kein Schluessel.
+- **Entitaeten:** `Licht` (an/aus und Helligkeit; "aus" macht den Wuerfel dunkel wie die Nachtruhe, die Helligkeit bleibt gemerkt), `Animation` (Auswahlliste aller Animationen), `Nachtruhe` (Schalter; ohne vorhandene Einstellung 22:00 aus, 06:30 an, sonst die in Webseite/App eingestellten Zeiten), `Timer` (Minuten 1..180 startet einen Sanduhr-Timer, 0 stoppt ihn; Zustand = Restminuten), `Alarm` (Binaersensor, an solange Timer/Wecker klingeln), Tasten `Weiter`, `Zurueck`, `Alarm quittieren`.
+- Jede Bedienung ueber Home Assistant (Animation, Weiter, Zurueck) schaltet einen dunklen Wuerfel wieder an. Aenderungen an der Webseite/App erscheinen in Home Assistant nach etwa einer Viertelsekunde.
+- **Alexa:** nicht im Wuerfel, sondern ueber Home Assistant: in Home Assistant die Entitaeten fuer Alexa freigeben (Home Assistant Cloud oder die Alexa-Smart-Home-Integration). Dann gehen z. B. "Alexa, schalte Wuerfel aus", "Alexa, Wuerfel auf 30 Prozent". Ein Hue-Emulator ist nicht eingebaut.
+- Pruefen ohne Home Assistant: `pip install aioesphomeapi`, dann `python3 tools/test_ha_api.py HOST 6053 80` (laeuft gegen den echten Wuerfel oder `./pi_cube --dry --web --web-port 8097 --ha-port 6055`, dann `... 127.0.0.1 6055 8097`). Bausteine: `make test_ha`.
+- Auch ohne Home Assistant nutzbar: `/api/set?power=0` (dunkel) und `power=1` (wieder an) auf der Webseitenschnittstelle.
+- Code: `anim/haapi.*` (Protokoll, Server, Entitaeten).
+
 ## 8. Echte Auffrischrate messen
 `--led-show-refresh` gibt bei jedem Durchlauf Text aus und **bremst dabei selbst** (ueber SSH deutlich): die angezeigten Hz stimmen dann nicht mit dem Betrieb ueberein. Besser:
 ```

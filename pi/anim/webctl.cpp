@@ -20,6 +20,7 @@ void WebCmd::merge(const WebCmd &o) {
   if (o.auto_s >= 0) auto_s = o.auto_s;
   if (o.imu >= 0) imu = o.imu;
   if (o.audio >= 0) audio = o.audio;
+  if (o.power >= 0) power = o.power;
 }
 
 bool query_int(const char *query, const char *key, int lo, int hi, int &out) {
@@ -64,6 +65,7 @@ bool parse_cmd(const char *query, int n_anims, WebCmd &out) {
   if (query_int(query, "auto", 0, 86400, v)) c.auto_s = v;
   if (query_int(query, "imu", 0, 1, v)) c.imu = v;
   if (query_int(query, "audio", 0, 1, v)) c.audio = v;
+  if (query_int(query, "power", 0, 1, v)) c.power = v;
   if (!c.any()) return false;
   out = c;
   return true;
