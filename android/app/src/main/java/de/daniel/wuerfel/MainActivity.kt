@@ -120,6 +120,8 @@ class MainActivity : Activity() {
     private lateinit var settingsView: View
     private lateinit var galleryView: View
     private lateinit var imgCard: LinearLayout
+    private lateinit var updCard: LinearLayout
+    private lateinit var ghStatus: TextView
     private lateinit var liveView: View
     private lateinit var liveCard: LinearLayout
     private lateinit var liveSummary: TextView
@@ -157,6 +159,7 @@ class MainActivity : Activity() {
         // Das Handy kann das WLAN gewechselt haben (z. B. in den Einstellungen): wieder an das aktuelle WLAN binden
         bindToWifi()
         if (this::wlanView.isInitialized && wlanView.visibility == View.VISIBLE) wlanRefresh()
+        if (this::ghStatus.isInitialized) checkGithub(false)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -577,6 +580,8 @@ class MainActivity : Activity() {
         liveCard = card(label("Uhr und Wetter", 16f, textCol, true), liveSummary)
         liveCard.addView(row(button("Einstellungen öffnen  ›") { showLive(true) }), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         liveCard.visibility = View.GONE
+        updCard = card()
+        updCard.visibility = View.GONE
         val musicCard = card(musicSwitch)
         musicCard.addView(levelBar, LinearLayout.LayoutParams(MATCH, dp(6)).apply { topMargin = dp(8) })
         musicCard.addView(musicHint, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
@@ -607,6 +612,7 @@ class MainActivity : Activity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(4), dp(14), dp(24))
+            addView(updCard)
             addView(nowCard)
             addView(musicCard)
             addView(imgCard)
@@ -929,6 +935,8 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
         fwMsg = label("", 14f, warn).apply { visibility = View.GONE }
+        ghStatus = label("", 13f, dim)
+        val ghBtn = button("Auf GitHub nach Updates suchen") { checkGithub(true) }
         val c = card(
             label("Firmware von CubePi75", 16f, textCol, true),
             fwInfo,
@@ -937,6 +945,9 @@ class MainActivity : Activity() {
         )
         c.addView(fwBar, LinearLayout.LayoutParams(MATCH, dp(8)).apply { topMargin = dp(10) })
         c.addView(fwMsg, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+        c.addView(label("Neue Versionen von Firmware und App liegen auf GitHub ($ghRepo). Die App sucht beim Start selbst danach; das Handy braucht dafür Internet.", 12f, dim), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+        c.addView(ghBtn, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+        c.addView(ghStatus, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
         return c
     }
 
@@ -982,9 +993,20 @@ class MainActivity : Activity() {
                 contentResolver.openInputStream(u)?.use { data = it.readBytes() }
             } catch (e: Exception) { }
             val bytes = data
-            if (bytes == null || bytes.size < 1024 || bytes.size > 24 * 1024 * 1024) {
+            if (bytes == null) {
                 ui.post { fwFinish(false, "Datei nicht lesbar oder unpassende Größe (erlaubt: 1 KB bis 24 MB)") }
                 return@execute
+            }
+            pushFirmware(h, bytes)
+        }
+    }
+
+    /** Läuft im Hintergrund-Thread: Zip an CubePi75 schicken und den Fortschritt verfolgen. */
+    private fun pushFirmware(h: String, bytes: ByteArray) {
+        run {
+            if (bytes.size < 1024 || bytes.size > 24 * 1024 * 1024) {
+                ui.post { fwFinish(false, "Datei nicht lesbar oder unpassende Größe (erlaubt: 1 KB bis 24 MB)") }
+                return
             }
             var err: String? = null
             try {
@@ -1030,6 +1052,180 @@ class MainActivity : Activity() {
                     ui.postDelayed({ fwPoll(System.currentTimeMillis()) }, 1200)
                 }
             }
+        }
+    }
+
+    // ---------------------------------------------------------------- Updates von GitHub (Firmware-Zip und App-APK als Release-Dateien)
+
+    private val ghRepo = "TwizyDriver/CubePi75"
+    private var ghFwVer = ""       // neueste Firmware-Version auf GitHub ("" = keine gefunden)
+    private var ghFwUrl = ""
+    private var ghApkVer = ""      // neueste App-Version auf GitHub
+    private var ghApkUrl = ""
+    private var ghChecked = 0L     // Zeitpunkt der letzten erfolgreichen Abfrage
+    private var ghBusy = false
+
+    /** "1.17" -> 1017; alles, was nicht wie HAUPT.NEBEN aussieht, zählt als 0. */
+    private fun verNum(v: String): Int {
+        val m = Regex("""(\d+)\.(\d+)""").find(v) ?: return 0
+        return m.groupValues[1].toInt() * 1000 + m.groupValues[2].toInt()
+    }
+
+    private fun ownVersion(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
+
+    /**
+     * Fragt die GitHub-Releases ab: Firmware-Datei heißt CubePi75-Firmware-X.Y.zip, die App CubePi75-X.Y.apk.
+     * Von mehreren Releases zählt je Dateityp die höchste Version. manual = Ergebnis dem Nutzer anzeigen (sonst nur bei neuer Version).
+     */
+    private fun checkGithub(manual: Boolean) {
+        if (ghBusy) return
+        if (!manual && System.currentTimeMillis() - ghChecked < 30 * 60 * 1000) return
+        ghBusy = true
+        if (manual) ghStatus.text = "Suche auf GitHub …"
+        io.execute {
+            var fwV = ""; var fwU = ""; var apkV = ""; var apkU = ""
+            var err: String? = null
+            try {
+                bindToWifi()
+                val c = URL("https://api.github.com/repos/$ghRepo/releases?per_page=20").openConnection() as HttpURLConnection
+                try {
+                    c.connectTimeout = 8000
+                    c.readTimeout = 15000
+                    c.setRequestProperty("Accept", "application/vnd.github+json")
+                    c.setRequestProperty("User-Agent", "CubePi75-App")
+                    val code = c.responseCode
+                    if (code != 200) {
+                        err = if (code == 403 || code == 429) "GitHub: zu viele Anfragen, später nochmal versuchen" else "GitHub antwortet mit Fehler $code"
+                    } else {
+                        val arr = JSONArray(String(c.inputStream.use { it.readBytes() }, Charsets.UTF_8))
+                        for (i in 0 until arr.length()) {
+                            val rel = arr.getJSONObject(i)
+                            if (rel.optBoolean("draft") || rel.optBoolean("prerelease")) continue
+                            val assets = rel.optJSONArray("assets") ?: continue
+                            for (k in 0 until assets.length()) {
+                                val a = assets.getJSONObject(k)
+                                val name = a.optString("name")
+                                val url = a.optString("browser_download_url")
+                                if (!url.startsWith("https://github.com/$ghRepo/releases/download/")) continue
+                                val fm = Regex("""^CubePi75-Firmware-(\d+\.\d+)\.zip$""").find(name)
+                                if (fm != null && verNum(fm.groupValues[1]) > verNum(fwV)) { fwV = fm.groupValues[1]; fwU = url }
+                                val am = Regex("""^CubePi75.*?(\d+\.\d+)\.apk$""", RegexOption.IGNORE_CASE).find(name)
+                                if (am != null && verNum(am.groupValues[1]) > verNum(apkV)) { apkV = am.groupValues[1]; apkU = url }
+                            }
+                        }
+                    }
+                } finally {
+                    c.disconnect()
+                }
+            } catch (e: Exception) {
+                err = "GitHub nicht erreichbar (Handy ohne Internet?)"
+            }
+            val errF = err
+            ui.post {
+                ghBusy = false
+                if (errF == null) {
+                    ghChecked = System.currentTimeMillis()
+                    ghFwVer = fwV; ghFwUrl = fwU; ghApkVer = apkV; ghApkUrl = apkU
+                }
+                renderUpdates()
+                if (manual) {
+                    ghStatus.text = when {
+                        errF != null -> errF
+                        fwV.isEmpty() && apkV.isEmpty() -> "Auf GitHub gibt es noch keine veröffentlichte Firmware oder App."
+                        else -> buildString {
+                            append(if (fwV.isEmpty()) "Firmware: nichts gefunden" else if (cubeVer.isEmpty()) "Firmware auf GitHub: $fwV (CubePi75 nicht verbunden)" else if (verNum(fwV) > verNum(cubeVer)) "Firmware $fwV ist neu (installiert: $cubeVer)" else "Firmware ist aktuell ($cubeVer)")
+                            append("\n")
+                            append(if (apkV.isEmpty()) "App: nichts gefunden" else if (verNum(apkV) > verNum(ownVersion())) "App $apkV ist neu (installiert: ${ownVersion()})" else "App ist aktuell (${ownVersion()})")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Zeigt oben auf der Hauptseite, was auf GitHub neuer ist als das Installierte. */
+    private fun renderUpdates() {
+        if (!this::updCard.isInitialized) return
+        updCard.removeAllViews()
+        fun lp(top: Int) = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(top) }
+        var any = false
+        if (ghFwVer.isNotEmpty() && cubeVer.isNotEmpty() && verNum(ghFwVer) > verNum(cubeVer)) {
+            any = true
+            updCard.addView(label("Neue Firmware $ghFwVer", 16f, textCol, true), lp(0))
+            updCard.addView(label("Auf GitHub liegt Version $ghFwVer, CubePi75 hat $cubeVer.", 13f, dim), lp(2))
+            updCard.addView(button("Auf CubePi75 installieren") { confirmGhFirmware() }.apply { background = rounded(accent, 12) }, lp(8))
+        }
+        if (ghApkVer.isNotEmpty() && verNum(ghApkVer) > verNum(ownVersion())) {
+            any = true
+            updCard.addView(label("Neue App-Version $ghApkVer", 16f, textCol, true), lp(if (updCard.childCount > 0) 14 else 0))
+            updCard.addView(label("Installiert ist ${ownVersion()}. Die Datei wird im Browser geladen und dann von Android installiert.", 13f, dim), lp(2))
+            updCard.addView(button("App herunterladen") {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ghApkUrl))) }
+                catch (e: Exception) { Toast.makeText(this, "Kein Browser zum Öffnen gefunden", Toast.LENGTH_LONG).show() }
+            }.apply { background = rounded(accent, 12) }, lp(8))
+        }
+        updCard.visibility = if (any) View.VISIBLE else View.GONE
+    }
+
+    private fun confirmGhFirmware() {
+        if (host == null) { Toast.makeText(this, "CubePi75 nicht verbunden", Toast.LENGTH_SHORT).show(); return }
+        if (fwBusy) return
+        val v = ghFwVer
+        val url = ghFwUrl
+        AlertDialog.Builder(this)
+            .setTitle("Firmware $v installieren?")
+            .setMessage("Die App lädt CubePi75-Firmware-$v.zip von GitHub und schickt sie an CubePi75. CubePi75 prüft die Datei, baut die Software und startet danach neu (ein paar Minuten). Bei einem Fehler bleibt die alte Version. Das Handy braucht dafür Internet; im eigenen WLAN von CubePi75 (Hotspot) geht das nicht.")
+            .setPositiveButton("Installieren") { _, _ -> installGhFirmware(url) }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private fun installGhFirmware(url: String) {
+        val h = host ?: return
+        if (fwBusy || !url.startsWith("https://github.com/$ghRepo/releases/download/")) return
+        fwBusy = true
+        fwBtn.isEnabled = false
+        showSettings(true)   // dort läuft die Fortschrittsanzeige
+        fwShow("Von GitHub laden …", warn, 0)
+        io.execute {
+            var data: ByteArray? = null
+            try {
+                bindToWifi()
+                val c = URL(url).openConnection() as HttpURLConnection
+                try {
+                    c.connectTimeout = 8000
+                    c.readTimeout = 20000
+                    c.instanceFollowRedirects = true
+                    c.setRequestProperty("User-Agent", "CubePi75-App")
+                    if (c.responseCode == 200) {
+                        val total = c.contentLength
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(16384)
+                        var lastPct = -1
+                        c.inputStream.use { ins ->
+                            while (true) {
+                                val n = ins.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                if (out.size() > 24 * 1024 * 1024) throw java.io.IOException("zu groß")
+                                if (total > 0) {
+                                    val p = 100 * out.size() / total
+                                    if (p != lastPct) { lastPct = p; ui.post { fwShow("Von GitHub laden $p %", warn, p / 20) } }
+                                }
+                            }
+                        }
+                        data = out.toByteArray()
+                    }
+                } finally {
+                    c.disconnect()
+                }
+            } catch (e: Exception) { }
+            val bytes = data
+            if (bytes == null) {
+                ui.post { fwFinish(false, "Download von GitHub fehlgeschlagen (Handy ohne Internet?)") }
+                return@execute
+            }
+            pushFirmware(h, bytes)
         }
     }
 
@@ -1176,6 +1372,7 @@ class MainActivity : Activity() {
                 when (ph) {
                     "done" -> {
                         cubeVer = ver
+                        renderUpdates()
                         fwInfo.text = "Firmware auf CubePi75: Version $ver"
                         fwFinish(true, "Fertig: Version $ver läuft.")
                         connectTo(h ?: "")
@@ -2513,6 +2710,7 @@ class MainActivity : Activity() {
             statusText.text = sb.toString()
             val ver = js.optString("ver", "")
             cubeVer = ver
+            renderUpdates()
             if (this::fwInfo.isInitialized) fwInfo.text = if (ver.isEmpty()) "Firmware-Version: unbekannt (ältere Pi-Software ohne Update-Funktion)" else "Firmware auf CubePi75: Version $ver"
             nowName.text = if (curAnim >= 0) name else "–"
             nowSub.text = (cur?.cat ?: "") + (if (fps > 0) (if (cur != null) "  ·  " else "") + "${"%.0f".format(fps)} Bilder/s" else "")

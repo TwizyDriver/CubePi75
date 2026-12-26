@@ -57,6 +57,14 @@ Nicht getestet: Der Code wurde ohne Android-SDK geschrieben und nie gebaut oder 
 - Fotos werden auf dem Handy auf höchstens 256 Pixel verkleinert. GIFs gehen unverändert an CubePi75 (bis 12 MB) und laufen mit ihren Bilddauern.
 - Die Bilder liegen auf dem Pi im Ordner `~/pitest/bilder/` und sind auch über die Webseite von CubePi75 erreichbar.
 
+## Updates von GitHub (ab Version 1.14)
+
+- Neue Firmware und neue App-Versionen liegen als Dateien in einem Release auf GitHub (TwizyDriver/CubePi75). Die App schaut beim Start und beim Zurückkehren in die App nach (höchstens alle 30 Minuten) und zeigt oben auf der Hauptseite eine Karte, wenn etwas Neueres da ist.
+- Neue Firmware: "Auf CubePi75 installieren" lädt `CubePi75-Firmware-X.Y.zip` von GitHub aufs Handy und schickt sie an CubePi75. Der Fortschritt steht unter Einstellungen, "Firmware von CubePi75". Dafür muss das Handy im Heim-WLAN mit Internet sein, nicht im Hotspot von CubePi75.
+- Neue App: "App herunterladen" öffnet die APK im Browser; danach installiert Android sie (beim ersten Mal die Installation aus dieser Quelle erlauben). Die APK muss mit demselben Schlüssel signiert sein wie die installierte App, sonst lehnt Android das Update ab.
+- Unter Einstellungen, "Firmware von CubePi75" gibt es zusätzlich "Auf GitHub nach Updates suchen" mit einer Anzeige, was gefunden wurde.
+- Dateinamen im Release: `CubePi75-Firmware-1.17.zip` (Firmware) und `CubePi75-1.14.apk` (App). Die Version im Namen entscheidet. Nur veröffentlichte Releases zählen, keine Entwürfe und keine Vorab-Versionen.
+
 ## Uhr und Wetter (ab Version 1.13, braucht Firmware 1.17)
 
 - Auf der Hauptseite erscheint die Karte "Uhr und Wetter". Sie öffnet die Einstellungen für die Animationen "Digitaluhr" und "Wetter".
