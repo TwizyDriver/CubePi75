@@ -26,7 +26,13 @@ class WeatherSim {
  public:
   explicit WeatherSim(float hold_s = 24.0f) : hold_(hold_s) {}
   void step(float dt_s);
-  void fill(Inputs &in) const { in.temp_out = temp; in.weather = code; }
+  void fill(Inputs &in) const {
+    in.temp_out = temp; in.weather = code;
+    in.weather_ok = true; in.weather_place = true;   // Simulation: immer Daten (fuer GIFs und Tests)
+    in.temp_min = temp - 3.0f; in.temp_max = temp + 4.0f;
+    in.rain_pct = code == 2 || code == 4 ? 80 : (code == 1 ? 30 : (code == 3 ? 60 : 5));
+    in.wind_kmh = 8.0f + 4.0f * code; in.wind_deg = 45 * code + 200;
+  }
   int code = 0;
   float temp = 12.0f;
 

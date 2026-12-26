@@ -37,6 +37,9 @@ class BildMotion {
   // Fortschritt des Ablaufs: 0 = Bild unveraendert, 1 = ganz aufgeloest (nur Staub, Explosion, Wirbel, Glitch; sonst 0)
   float progress() const;
   float scene_time() const { return t_; }
+  // Uebergang fuer fremde Anzeigen (Uhr): Effekt mv (Staub, Explosion, Wirbel, Glitch) bei Fortschritt p (0 = Bild unveraendert, 1 = ganz aufgeloest);
+  // t = Zeit (Sekunden, fuer die Streuung des Glitch), cyc = Durchlaufnummer (bestimmt z. B. den Mittelpunkt der Explosion). Ruehrt den laufenden Effekt nicht an.
+  void transition(int mv, float p, float t, uint32_t cyc, const uint8_t *src, uint8_t *dst);
   float scene_length() const;                    // Dauer der Szene in Sekunden (bei einem festen Effekt die eines Durchlaufs)
 
  private:
@@ -46,7 +49,7 @@ class BildMotion {
   void particles(const uint8_t *src, uint8_t *dst, bool explode, float p);
   float envelope() const;
   int mv_ = 0, scene_ = 0, last_scene_ = 0;
-  float t_ = 0;
+  float t_ = 0, forced_p_ = -1.0f;
   uint32_t rng_ = 1, cycle_ = 0;
 };
 

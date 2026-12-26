@@ -5,19 +5,22 @@
 //   Messwerte   vier Saeulen (frei belegbar, z. B. Zisterne, Pool, Solar, Heizung) mit Skalenstrichen
 #pragma once
 #include <cstdint>
+#include <vector>
 
+#include "bildmotion.h"
+#include "livecfg.h"
 #include "skin.h"
 #include "walk.h"
 
 namespace cube {
 
-// Schrift 5x7 (Ziffern, :, -, Grad, C) und Rasterung auf die Flaechen. Text steht auf jeder Flaeche aufrecht und von aussen lesbar.
+// Schrift 5x7 (Ziffern, Buchstaben, : . - / % Grad) und Rasterung auf die Flaechen. Text steht auf jeder Flaeche aufrecht und von aussen lesbar.
 struct FaceText {
   // Spaltenbild des Textes: cols[x] hat Bit y gesetzt, wenn dort ein Punkt ist; width Spalten, 7 Zeilen
-  static constexpr int kMaxCols = 48;
+  static constexpr int kMaxCols = 64;
   uint8_t cols[kMaxCols] = {};
   int width = 0;
-  // Text setzen: Zeichen aus "0123456789:-" plus 'o' (Grad), 'C'; ':' wird nur gezeichnet, wenn colon_on
+  // Text setzen: Ziffern, Buchstaben A-Z (klein = gross), ':' '.' '-' '/' '%' und Leerzeichen; kleines 'o' ist das Gradzeichen; ':' wird nur gezeichnet, wenn colon_on
   void set(const char *s, bool colon_on = true);
 };
 
@@ -27,21 +30,50 @@ struct TextFrame {
   TextFrame();
 };
 
+// Anzeigetafel aus einer oder zwei Textzeilen (Uhr, Wetter): Zeile 0 oben, Zeile 1 unten; Groesse passt sich der Raute der Flaeche an
+struct Sign {
+  FaceText line[2];
+  float yc[2] = {0, 0};        // Mitte der Zeile (Pixeleinheiten, Mitte der Flaeche = 0, nach unten)
+  float scale[2] = {1, 1};
+  float tw[2] = {8, 8};
+  uint8_t rgb[2][3] = {{150, 235, 255}, {150, 235, 255}};
+  char txt[2][32] = {"", ""};  // Text der Zeilen (zum Pruefen)
+  int n = 0;                   // Anzahl der Zeilen (0 = leer)
+  void clear() { n = 0; }
+  // Eine Zeile in der Mitte
+  void one(const char *s, bool colon_on, float max_scale, int fixed_cols = 0);
+  // Zwei Zeilen: oben top (Mitte ytop, hoechstens smax_top), unten bottom (Mitte ybot)
+  void two(const char *top, float ytop, float smax_top, const char *bottom, float ybot, float smax_bot);
+  void color(int k, int r, int g, int b) { rgb[k][0] = (uint8_t)r; rgb[k][1] = (uint8_t)g; rgb[k][2] = (uint8_t)b; }
+};
+
+// Digitaluhr: Seiten Uhrzeit, Datum (Wochentag und Tag.Monat.) und Aussentemperatur im Wechsel (Einstellungen: live_cfg().clock()).
+// Zwischen den Seiten loest sich die Anzeige mit dem gewaehlten Effekt auf und baut die naechste Seite neu auf.
 class DigitalClock : public InputAnimation {
  public:
   explicit DigitalClock(const CubeLayout &layout);
   const char *name() const override { return "Digitaluhr"; }
   void update(uint32_t dt_ms) override;
   void render(Frame &f) override;
-  const FaceText &text() const { return text_; }
+  const Sign &sign() const { return sign_; }
+  int page() const { return cur_; }                 // 0 Uhrzeit, 1 Datum, 2 Temperatur
+  float transition() const { return tp_p_; }       // 0 = Seite steht, 1 = aufgeloest
+  static constexpr float kOut = 1.3f, kIn = 1.3f;  // Dauer des Aufloesens und Aufbauens in Sekunden
 
  private:
+  void build_sign();
+  std::vector<int> pages() const;
   PanelMap pm_[6];
   TextFrame ff_;
-  FaceText text_;
-  int last_key_ = -1;
+  Sign sign_;
+  ClockCfg cfg_;
+  int cur_ = 0, phase_ = 0;   // phase: 0 Seite steht, 1 loest sich auf, 2 baut sich auf
+  float tp_ = 0, tp_p_ = 0, t_ = 0;
+  uint32_t cyc_ = 0;
   float bright_ = 1.0f;
   float sec_ = 0;
+  std::vector<uint8_t> cells_, cells2_;
+  bild::BildMotion tr_;
 };
 
 class RingClock : public InputAnimation {
@@ -71,10 +103,15 @@ class WeatherViz : public InputAnimation {
   HeightMap hm_;
   AzimuthMap az_;
   TextFrame ff_;
-  FaceText text_;
+  Sign sign_;
   float sin_[256];
-  int code_ = -1, temp_shown_ = 9999;
+  int code_ = -1, page_ = 0, shown_page_ = -1;
   float t_ = 0, fade_ = 0, flash_ = 0, next_flash_ = 2.0f;
+  float page_t_ = 0, sign_a_ = 1.0f;   // Zeit auf der Seite, Helligkeit der Tafel (Ueberblenden)
+  float bx0_ = 0, bx1_ = 0, by0_ = 0, by1_ = 0;   // Rechteck der Tafel (abgedunkelter Hintergrund)
+ public:
+  int page() const { return page_; }   // 0 Temperatur, 1 Tief/Hoch, 2 Regen, 3 Wind (nur zum Testen)
+  const Sign &sign() const { return sign_; }
 };
 
 class Gauges : public InputAnimation {

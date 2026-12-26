@@ -10,7 +10,7 @@ namespace cube {
 namespace {
 
 // 5x7-Schrift, Zeilen von oben nach unten, Bit 4 = linke Spalte
-const uint8_t kGlyph[][7] = {
+const uint8_t kDigits[10][7] = {
     {0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E},  // 0
     {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E},  // 1
     {0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F},  // 2
@@ -21,28 +21,57 @@ const uint8_t kGlyph[][7] = {
     {0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08},  // 7
     {0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E},  // 8
     {0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C},  // 9
-    {0x00, 0x00, 0x04, 0x00, 0x04, 0x00, 0x00},  // : (3 breit gedruckt)
-    {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00},  // -
-    {0x06, 0x09, 0x09, 0x06, 0x00, 0x00, 0x00},  // Grad
-    {0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E},  // C
 };
+const uint8_t kLetters[26][7] = {
+    {0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11},  // A
+    {0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E},  // B
+    {0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E},  // C
+    {0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E},  // D
+    {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F},  // E
+    {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10},  // F
+    {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F},  // G
+    {0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11},  // H
+    {0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E},  // I
+    {0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C},  // J
+    {0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11},  // K
+    {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F},  // L
+    {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11},  // M
+    {0x11, 0x11, 0x19, 0x15, 0x13, 0x11, 0x11},  // N
+    {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E},  // O
+    {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10},  // P
+    {0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D},  // Q
+    {0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11},  // R
+    {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E},  // S
+    {0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04},  // T
+    {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E},  // U
+    {0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04},  // V
+    {0x11, 0x11, 0x11, 0x15, 0x15, 0x15, 0x0A},  // W
+    {0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11},  // X
+    {0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04},  // Y
+    {0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F},  // Z
+};
+const uint8_t kMinus[7] = {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00};
+const uint8_t kSlash[7] = {0x01, 0x01, 0x02, 0x04, 0x08, 0x10, 0x10};
+const uint8_t kPercent[7] = {0x18, 0x19, 0x02, 0x04, 0x08, 0x13, 0x03};
+const uint8_t kDegree[3] = {0x02, 0x05, 0x02};   // Grad-Zeichen: kleiner Ring, 3 breit und 3 hoch, oben bei Zeile 0
 
-int glyph_index(char c) {
-  if (c >= '0' && c <= '9') return c - '0';
-  switch (c) {
-    case ':': return 10;
-    case '-': return 11;
-    case 'o': return 12;
-    case 'C': return 13;
-    default: return -1;
-  }
+// Zeilen des Zeichens (5 breit) oder nullptr. Kleinbuchstaben zaehlen als Grossbuchstaben, ausser 'o' (Grad, siehe FaceText::set)
+const uint8_t *glyph_rows(char c) {
+  if (c >= '0' && c <= '9') return kDigits[c - '0'];
+  if (c >= 'A' && c <= 'Z') return kLetters[c - 'A'];
+  if (c >= 'a' && c <= 'z') return kLetters[c - 'a'];
+  if (c == '-') return kMinus;
+  if (c == '/') return kSlash;
+  if (c == '%') return kPercent;
+  return nullptr;
 }
 
 
-// Deckung (0..4) des Textes am Pixel (u,v) der Flaeche fc: vier Abtastpunkte je Pixel glaetten die schraegen Linien
-int text_cover(const FaceText &t, const TextFrame &ff, int fc, int u, int v, float scale, float tw, float th) {
+// Deckung (0..4) des Textes am Pixel (u,v) der Flaeche fc: vier Abtastpunkte je Pixel glaetten die schraegen Linien.
+// yoff verschiebt die Textzeile nach unten (in Pixeleinheiten, Mitte der Flaeche = 0)
+int text_cover(const FaceText &t, const TextFrame &ff, int fc, int u, int v, float scale, float tw, float th, float yoff = 0.0f) {
   const float ax = ff.ax[fc], bx = ff.bx[fc], ay = ff.ay[fc], by = ff.by[fc];
-  const float X0 = ff.ox[fc] + ax * u + bx * v, Y0 = ff.oy[fc] + ay * u + by * v;
+  const float X0 = ff.ox[fc] + ax * u + bx * v, Y0 = ff.oy[fc] + ay * u + by * v - yoff;
   const float inv = 1.0f / scale;
   int n = 0;
   for (int s = 0; s < 4; s++) {
@@ -62,26 +91,33 @@ void FaceText::set(const char *s, bool colon_on) {
   std::memset(cols, 0, sizeof cols);
   width = 0;
   for (const char *p = s; *p && width < kMaxCols - 6; p++) {
-    int g = glyph_index(*p);
-    if (g < 0) continue;
-    if (g == 10) {  // Doppelpunkt: 1 Spalte breit mit je einem Punkt in Zeile 2 und 4 (Rand 1 links/rechts)
+    const char c = *p;
+    if (c == ':') {  // Doppelpunkt: 1 Spalte breit mit je einem Punkt in Zeile 2 und 4 (Rand 1 links/rechts)
       width += 1;
       if (colon_on) cols[width - 1] = (uint8_t)((1 << 2) | (1 << 4));
       width += 2;
       continue;
     }
-    if (g == 12) {  // Grad: 3 Spalten
+    if (c == '.') {  // Punkt: 1 Spalte, unten
+      cols[width] = (uint8_t)(1 << 6);
+      width += 2;
+      continue;
+    }
+    if (c == ' ') { width += 4; continue; }
+    if (c == 'o') {  // Grad: 3 Spalten
       for (int x = 0; x < 3; x++) {
         uint8_t col = 0;
-        for (int y = 0; y < 3; y++) if (kGlyph[g][y] & (1 << (3 - x))) col |= (uint8_t)(1 << y);
+        for (int y = 0; y < 3; y++) if (kDegree[y] & (1 << (2 - x))) col |= (uint8_t)(1 << y);
         cols[width + x] = col;
       }
       width += 4;
       continue;
     }
+    const uint8_t *g = glyph_rows(c);
+    if (!g) continue;
     for (int x = 0; x < 5; x++) {
       uint8_t col = 0;
-      for (int y = 0; y < 7; y++) if (kGlyph[g][y] & (1 << (4 - x))) col |= (uint8_t)(1 << y);
+      for (int y = 0; y < 7; y++) if (g[y] & (1 << (4 - x))) col |= (uint8_t)(1 << y);
       cols[width + x] = col;
     }
     width += 6;
@@ -109,35 +145,118 @@ TextFrame::TextFrame() {
   }
 }
 
+// ------------------------------------------------------------------- Anzeigetafel
+
+namespace {
+
+// Groesste Schrift, die in die Raute der Flaeche passt (|X|+|Y| < 44): Breite cols*s <= 2*(44 - |yc| - 3.5*s) - 3
+float fit_scale(int cols, float yc, float max_scale) {
+  const float s = (85.0f - 2.0f * std::fabs(yc)) / ((float)std::max(cols, 1) + 7.0f);
+  return std::max(0.6f, std::min(max_scale, s));
+}
+
+}  // namespace
+
+void Sign::one(const char *s, bool colon_on, float max_scale, int fixed_cols) {
+  line[0].set(s, colon_on);
+  std::snprintf(txt[0], sizeof txt[0], "%s", s);
+  txt[1][0] = 0;
+  if (fixed_cols > 0) line[0].width = fixed_cols;   // feste Breite: der Doppelpunkt springt nicht
+  yc[0] = 0;
+  tw[0] = (float)std::max(8, line[0].width);
+  scale[0] = fit_scale(line[0].width, 0, max_scale);
+  n = 1;
+}
+
+void Sign::two(const char *top, float ytop, float smax_top, const char *bottom, float ybot, float smax_bot) {
+  line[0].set(top);
+  line[1].set(bottom);
+  std::snprintf(txt[0], sizeof txt[0], "%s", top);
+  std::snprintf(txt[1], sizeof txt[1], "%s", bottom);
+  yc[0] = ytop; yc[1] = ybot;
+  for (int k = 0; k < 2; k++) {
+    tw[k] = (float)std::max(8, line[k].width);
+    scale[k] = fit_scale(line[k].width, yc[k], k == 0 ? smax_top : smax_bot);
+  }
+  n = 2;
+}
+
 // ------------------------------------------------------------------- Digitaluhr
 
-DigitalClock::DigitalClock(const CubeLayout &layout) { make_panel_maps(layout, pm_); }
+DigitalClock::DigitalClock(const CubeLayout &layout) { make_panel_maps(layout, pm_); cfg_ = live_cfg().clock(); }
+
+std::vector<int> DigitalClock::pages() const {
+  std::vector<int> v;
+  if (cfg_.pages & ClockCfg::kTime) v.push_back(0);
+  if (cfg_.pages & ClockCfg::kDate) v.push_back(1);
+  if ((cfg_.pages & ClockCfg::kTemp) && in_.weather_ok) v.push_back(2);   // ohne Wetterdaten entfaellt die Temperaturseite
+  if (v.empty()) v.push_back(0);
+  return v;
+}
+
+void DigitalClock::build_sign() {
+  const float s = in_.clock_s;
+  const int hh = (int)(s / 3600.0f) % 24, mm = (int)(s / 60.0f) % 60, ss = (int)s % 60;
+  char buf[24];
+  if (cur_ == 0) {
+    std::snprintf(buf, sizeof buf, "%02d:%02d", hh, mm);
+    sign_.one(buf, (ss & 1) == 0, 2.5f, 27);
+    sign_.color(0, 150, 235, 255);
+  } else if (cur_ == 1) {
+    static const char *const wd[7] = {"MO", "DI", "MI", "DO", "FR", "SA", "SO"};
+    char d[16];
+    std::snprintf(d, sizeof d, "%02d.%02d.", in_.date_d, in_.date_m);
+    sign_.two(wd[((in_.date_wd % 7) + 7) % 7], -9.5f, 2.4f, d, 8.0f, 2.2f);
+    sign_.color(0, 255, 190, 90);
+    sign_.color(1, 150, 235, 255);
+  } else {
+    int t = (int)std::lround(in_.temp_out);
+    std::snprintf(buf, sizeof buf, "%doC", t == 0 ? 0 : t);
+    sign_.two("AUSSEN", -12.0f, 1.6f, buf, 5.0f, 2.6f);
+    sign_.color(0, 120, 160, 200);
+    // Farbe nach Temperatur: kalt blau, mild weiss, warm orange
+    const float k = std::max(0.0f, std::min(1.0f, (in_.temp_out + 5.0f) / 35.0f));
+    sign_.color(1, (int)(120 + 135 * k), (int)(200 - 30 * k), (int)(255 - 175 * k));
+  }
+}
 
 void DigitalClock::update(uint32_t dt_ms) {
-  (void)dt_ms;
-  float s = in_.clock_s;
-  int hh = (int)(s / 3600.0f) % 24, mm = (int)(s / 60.0f) % 60, ss = (int)s % 60;
+  float dt = dt_ms * 0.001f;
+  if (dt > 0.1f) dt = 0.1f;
+  t_ += dt;
+  cfg_ = live_cfg().clock();
+  const float s = in_.clock_s;
   sec_ = std::fmod(s, 60.0f);
-  bool colon = (ss & 1) == 0;
-  int key = (hh * 60 + mm) * 2 + (colon ? 1 : 0);
-  if (key != last_key_) {
-    last_key_ = key;
-    char buf[8];
-    buf[0] = (char)('0' + hh / 10); buf[1] = (char)('0' + hh % 10); buf[2] = ':';
-    buf[3] = (char)('0' + mm / 10); buf[4] = (char)('0' + mm % 10); buf[5] = 0;
-    text_.set(buf, colon);
-    text_.width = 27;  // Breite fest, der Doppelpunkt springt nicht
+  const std::vector<int> pg = pages();
+  bool have = false;
+  for (int p : pg) if (p == cur_) have = true;
+  if (!have) { cur_ = pg[0]; phase_ = 0; tp_ = 0; }   // Seite wurde abgeschaltet
+  if (pg.size() < 2) { phase_ = 0; tp_ = 0; }
+  else {
+    tp_ += dt;
+    if (phase_ == 0 && tp_ >= (float)cfg_.page_s) { phase_ = 1; tp_ = 0; }
+    else if (phase_ == 1 && tp_ >= kOut) {
+      size_t k = 0;
+      for (size_t i = 0; i < pg.size(); i++) if (pg[i] == cur_) k = i;
+      cur_ = pg[(k + 1) % pg.size()];
+      phase_ = 2; tp_ = 0; cyc_++;
+    } else if (phase_ == 2 && tp_ >= kIn) { phase_ = 0; tp_ = 0; }
   }
+  tp_p_ = phase_ == 1 ? std::min(1.0f, tp_ / kOut) : (phase_ == 2 ? std::max(0.0f, 1.0f - tp_ / kIn) : 0.0f);
+  build_sign();
   // Nachtmodus 22-6 Uhr: gedimmt und rotstichig
-  float hour = s / 3600.0f;
+  const float hour = s / 3600.0f;
   bright_ = (hour >= 22.0f || hour < 6.0f) ? 0.28f : 1.0f;
 }
 
 void DigitalClock::render(Frame &f) {
   uint8_t *out = f.raw();
-  const float scale = 2.45f, tw = 27.0f, th = 7.0f;
   const bool night = bright_ < 0.5f;
-  const int secw = (int)(tw * scale * sec_ / 60.0f);
+  const float tw0 = sign_.tw[0] * sign_.scale[0];
+  const int secw = (int)(tw0 * sec_ / 60.0f);
+  const bool fade = cfg_.fx == 0;
+  const bool fx_on = tp_p_ > 0.0f && !fade;
+  const float gain = bright_ * (fade ? 1.0f - tp_p_ : 1.0f);
   for (int fc = 0; fc < 6; fc++) {
     const PanelMap &m = pm_[fc];
     const float ox = ff_.ox[fc], ax = ff_.ax[fc], bx = ff_.bx[fc], oy = ff_.oy[fc], ay = ff_.ay[fc], by = ff_.by[fc];
@@ -145,14 +264,41 @@ void DigitalClock::render(Frame &f) {
       float X = ox + ax * u + bx * v, Y = oy + ay * u + by * v;
       int bg = 6 + (int)((Y + 45.0f) * 0.12f);
       int r = 2, g = 3 + bg / 3, b = 8 + bg;
-      int cv = text_cover(text_, ff_, fc, u, v, scale, tw, th);
-      if (cv) { r += (150 - r) * cv / 4; g += (235 - g) * cv / 4; b += (255 - b) * cv / 4; }
-      // Sekundenbalken unter dem Text
-      float sy = Y / scale;
-      if (sy > 5.0f && sy < 5.9f && X >= -tw * scale * 0.5f && X < -tw * scale * 0.5f + secw) { r = 40; g = 140; b = 255; }
+      for (int k = 0; k < sign_.n; k++) {
+        const float sc = sign_.scale[k];
+        const float dy = Y - sign_.yc[k];
+        if (dy < -4.5f * sc || dy > 4.5f * sc || X < -(sign_.tw[k] * 0.5f + 1.5f) * sc || X > (sign_.tw[k] * 0.5f + 1.5f) * sc) continue;
+        const int cv = text_cover(sign_.line[k], ff_, fc, u, v, sc, sign_.tw[k], 7.0f, sign_.yc[k]);
+        if (cv) { r += (sign_.rgb[k][0] - r) * cv / 4; g += (sign_.rgb[k][1] - g) * cv / 4; b += (sign_.rgb[k][2] - b) * cv / 4; }
+      }
+      // Sekundenbalken unter der Uhrzeit
+      if (cur_ == 0 && sign_.n == 1) {
+        const float sy = Y / sign_.scale[0];
+        if (sy > 5.0f && sy < 5.9f && X >= -tw0 * 0.5f && X < -tw0 * 0.5f + secw) { r = 40; g = 140; b = 255; }
+      }
       if (night) { r = r * 3 / 2 + 0; g = g / 3; b = b / 6; }
-      r = (int)(r * bright_); g = (int)(g * bright_); b = (int)(b * bright_);
+      r = (int)(r * gain); g = (int)(g * gain); b = (int)(b * gain);
       p[0] = clamp8i(r); p[1] = clamp8i(g); p[2] = clamp8i(b);
+    });
+  }
+  if (!fx_on) return;
+  // Uebergang: Bild in den Zellspeicher lesen, mit dem Effekt verwandeln und zurueckschreiben
+  if (cells_.empty()) { cells_.assign((size_t)bild::BildMotion::kCells * 3, 0); cells2_.assign((size_t)bild::BildMotion::kCells * 3, 0); }
+  for (int fc = 0; fc < 6; fc++) {
+    const PanelMap &m = pm_[fc];
+    SKIN_FACE_LOOP(m, {
+      uint8_t *c = &cells_[((size_t)fc * 4096 + (size_t)v * 64 + (size_t)u) * 3];
+      c[0] = p[0]; c[1] = p[1]; c[2] = p[2];
+    });
+  }
+  static const int kPick[4] = {bild::kMvDust, bild::kMvExplode, bild::kMvSwirl, bild::kMvGlitch};
+  const int mv = cfg_.fx == bild::kMvRandom ? kPick[hash32(cyc_ * 2654435761u + 17u) % 4u] : cfg_.fx;
+  tr_.transition(mv, tp_p_, t_, cyc_, cells_.data(), cells2_.data());
+  for (int fc = 0; fc < 6; fc++) {
+    const PanelMap &m = pm_[fc];
+    SKIN_FACE_LOOP(m, {
+      const uint8_t *c = &cells2_[((size_t)fc * 4096 + (size_t)v * 64 + (size_t)u) * 3];
+      p[0] = c[0]; p[1] = c[1]; p[2] = c[2];
     });
   }
 }
@@ -213,6 +359,16 @@ void RingClock::render(Frame &f) {
 
 // ------------------------------------------------------------------- Wetter
 
+namespace {
+// Himmelsrichtung aus Grad (deutsch: O = Ost)
+const char *compass_text(int deg) {
+  static const char *const n[8] = {"N", "NO", "O", "SO", "S", "SW", "W", "NW"};
+  int d = deg % 360;
+  if (d < 0) d += 360;
+  return n[((d * 2 + 45) / 90) % 8];
+}
+}  // namespace
+
 WeatherViz::WeatherViz(const CubeLayout &layout, uint32_t seed) {
   (void)seed;
   make_panel_maps(layout, pm_);
@@ -223,15 +379,70 @@ void WeatherViz::update(uint32_t dt_ms) {
   float dt = dt_ms * 0.001f;
   if (dt > 0.1f) dt = 0.1f;
   t_ += dt;
-  if (in_.weather != code_) { code_ = in_.weather; fade_ = 0; }
-  fade_ = std::min(1.0f, fade_ + dt / 1.2f);
-  int temp = (int)std::lround(in_.temp_out);
-  if (temp != temp_shown_) {
-    temp_shown_ = temp;
-    char buf[12];
-    std::snprintf(buf, sizeof buf, "%doC", temp);
-    text_.set(buf);
+  const bool ok = in_.weather_ok;
+  const int want = ok ? in_.weather : 1;   // ohne Daten: graue Wolken
+  if (want != code_) { code_ = want; fade_ = 0; }
+  fade_ = std::min(ok ? 1.0f : 0.55f, fade_ + dt / 1.2f);
+  // Seiten der Tafel: Temperatur immer, dazu Tief/Hoch, Regen, Wind nach Einstellung und Datenlage
+  const WeatherCfg cfg = live_cfg().weather();
+  int pg[4], np = 0;
+  pg[np++] = 0;
+  if (ok && cfg.minmax) pg[np++] = 1;
+  if (ok && cfg.rain && in_.rain_pct >= 0) pg[np++] = 2;
+  if (ok && cfg.wind) pg[np++] = 3;
+  bool have = false;
+  for (int i = 0; i < np; i++) if (pg[i] == page_) have = true;
+  if (!have) { page_ = 0; page_t_ = 0; }
+  if (np > 1) {
+    page_t_ += dt;
+    const float hold = (float)cfg.page_s;
+    if (page_t_ >= hold + 0.5f) {   // Tafel blendet aus, naechste Seite, blendet ein
+      int k = 0;
+      for (int i = 0; i < np; i++) if (pg[i] == page_) k = i;
+      page_ = pg[(k + 1) % np];
+      page_t_ = 0;
+    }
+    sign_a_ = std::min(std::min(1.0f, page_t_ / 0.5f), std::max(0.0f, (hold + 0.5f - page_t_) / 0.5f));
+  } else {
+    page_t_ = 0;
+    sign_a_ = 1.0f;
   }
+  // Text der Seite (nur neu setzen, wenn sich etwas aendert)
+  char v[24], l[24];
+  const int t = (int)std::lround(in_.temp_out);
+  sign_.clear();
+  if (!ok) {
+    sign_.two(in_.weather_place ? "OFFLINE" : "ORT", -12.0f, 1.6f, "--", 5.0f, 2.6f);
+    sign_.color(0, 150, 170, 200);
+    sign_.color(1, 255, 255, 255);
+  } else if (page_ == 0) {
+    std::snprintf(v, sizeof v, "%doC", t == 0 ? 0 : t);
+    sign_.one(v, true, 3.0f);
+    sign_.color(0, 255, 255, 255);
+  } else {
+    if (page_ == 1) {
+      const int lo = (int)std::lround(in_.temp_min), hi = (int)std::lround(in_.temp_max);
+      std::snprintf(v, sizeof v, "%d/%d", lo == 0 ? 0 : lo, hi == 0 ? 0 : hi);
+      std::snprintf(l, sizeof l, "MIN MAX");
+    } else if (page_ == 2) {
+      std::snprintf(v, sizeof v, "%d%%", std::max(0, std::min(100, in_.rain_pct)));
+      std::snprintf(l, sizeof l, "REGEN");
+    } else {
+      std::snprintf(v, sizeof v, "%d KMH", (int)std::lround(in_.wind_kmh));
+      std::snprintf(l, sizeof l, "WIND %s", compass_text(in_.wind_deg));
+    }
+    sign_.two(l, -12.0f, 1.6f, v, 5.0f, 2.6f);
+    sign_.color(0, 150, 190, 235);
+    sign_.color(1, 255, 255, 255);
+  }
+  // Rechteck der Tafel
+  float xh = 0, y0 = 1e9f, y1 = -1e9f;
+  for (int k = 0; k < sign_.n; k++) {
+    xh = std::max(xh, (sign_.tw[k] * 0.5f + 2.0f) * sign_.scale[k]);
+    y0 = std::min(y0, sign_.yc[k] - 4.5f * sign_.scale[k]);
+    y1 = std::max(y1, sign_.yc[k] + 4.5f * sign_.scale[k]);
+  }
+  bx0_ = -xh; bx1_ = xh; by0_ = y0; by1_ = y1;
   flash_ *= std::exp(-dt / 0.12f);
   next_flash_ -= dt;
   if (next_flash_ <= 0) { next_flash_ = 2.5f + (float)((int)(t_ * 977.0f) % 40) * 0.1f; if (code_ == 4) flash_ = 1.0f; }
@@ -244,9 +455,7 @@ void WeatherViz::render(Frame &f) {
   const int tk = (int)(t_ * 40.0f);
   const float fade = fade_;
   const int fl = (int)(flash_ * 150.0f);
-  // Textgroesse fuer die Temperatur
-  const float tw = (float)std::max(8, text_.width), th = 7.0f;
-  const float scale = std::min(3.0f, 62.0f / tw);
+  const float sa = sign_a_;
   for (int fc = 0; fc < 6; fc++) {
     const PanelMap &m = pm_[fc];
     const uint8_t *an = az_.face(fc);
@@ -296,14 +505,21 @@ void WeatherViz::render(Frame &f) {
           break;
         }
       }
-      // Temperaturschild auf den oberen Flaechen
+      // Tafel auf den oberen Flaechen
       if (top) {
-        float X = ox + ax * u + bx * v, Y = oy + ay * u + by * v;
-        float fx = X / scale + tw * 0.5f, fy = Y / scale + th * 0.5f;
-        if (fx > -2.0f && fx < tw + 2.0f && fy > -2.0f && fy < th + 2.0f) {
-          r = r * 2 / 5; g = g * 2 / 5; b = b * 2 / 5;
-          int cv = text_cover(text_, ff_, fc, u, v, scale, tw, th);
-          if (cv) { r += (255 - r) * cv / 4; g += (255 - g) * cv / 4; b += (255 - b) * cv / 4; }
+        const float X = ox + ax * u + bx * v, Y = oy + ay * u + by * v;
+        if (X > bx0_ && X < bx1_ && Y > by0_ && Y < by1_) {
+          const int dim = (int)(256.0f - 154.0f * sa);   // abgedunkelter Hintergrund (256 = unveraendert, 102 = 2/5)
+          r = r * dim >> 8; g = g * dim >> 8; b = b * dim >> 8;
+          for (int k = 0; k < sign_.n; k++) {
+            const float sc = sign_.scale[k], dy = Y - sign_.yc[k];
+            if (dy < -4.5f * sc || dy > 4.5f * sc || X < -(sign_.tw[k] * 0.5f + 1.5f) * sc || X > (sign_.tw[k] * 0.5f + 1.5f) * sc) continue;
+            const int cv = text_cover(sign_.line[k], ff_, fc, u, v, sc, sign_.tw[k], 7.0f, sign_.yc[k]);
+            if (cv) {
+              const int a8 = (int)(cv * 64 * sa);   // 0..256
+              r += (sign_.rgb[k][0] - r) * a8 >> 8; g += (sign_.rgb[k][1] - g) * a8 >> 8; b += (sign_.rgb[k][2] - b) * a8 >> 8;
+            }
+          }
         }
       }
       r = (int)(r * fade); g = (int)(g * fade); b = (int)(b * fade);

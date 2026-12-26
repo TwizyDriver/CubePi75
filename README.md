@@ -96,4 +96,6 @@ Verdrahtung, Patch für gleichmäßige Helligkeit, Dienst und WLAN-Einrichtung s
 
 Die Ansteuerung der Panels übernimmt die Bibliothek [hzeller/rpi-rgb-led-matrix](https://github.com/hzeller/rpi-rgb-led-matrix) (GPL v2). Dieses Projekt bindet sie ein und steht deshalb ebenfalls unter der **GNU General Public License Version 2**, siehe [LICENSE](LICENSE). Der Patch `pi/patches/hzeller-row-pacing.patch` ist eine Änderung an dieser Bibliothek.
 
+Die Wetterdaten der Animation „Wetter“ und der Uhr kommen von [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0, für nicht-kommerzielle Nutzung kostenlos).
+
 Der Stand der Software ist ein Hobbyprojekt: Es gibt keine Gewähr, und der Aufbau mit Netzteilen und LED-Panels geschieht auf eigene Verantwortung.

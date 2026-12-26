@@ -27,6 +27,15 @@ struct Inputs {
   float clock_s = 12 * 3600.0f;  // Uhrzeit: Sekunden seit Mitternacht (Ortszeit), mit Bruchteil
   float temp_out = 5.0f;         // Aussentemperatur in Grad C
   int weather = 0;               // 0 sonnig, 1 wolkig, 2 Regen, 3 Schnee, 4 Gewitter, 5 Nebel
+  // Echte Wetterdaten aus dem Internet (Open-Meteo, anim/netweather.h); weather_ok = Daten vorhanden und nicht veraltet
+  bool weather_ok = false;
+  bool weather_place = false;    // ein Ort ist eingestellt (sonst zeigt die Anzeige "ORT")
+  float temp_min = 0, temp_max = 0;   // Tiefst- und Hoechstwert des Tages in Grad C
+  int rain_pct = -1;             // Regenwahrscheinlichkeit des Tages in %, -1 = unbekannt
+  float wind_kmh = 0;            // Windgeschwindigkeit in km/h
+  int wind_deg = 0;              // Windrichtung in Grad (woher der Wind kommt, 0 = Nord)
+  // Datum (Ortszeit); Wochentag 0 = Montag .. 6 = Sonntag
+  int date_y = 2026, date_m = 12, date_d = 26, date_wd = 5;
   float gauge[4] = {0.5f, 0.5f, 0.5f, 0.5f};  // vier frei belegbare Messwerte, auf 0..1 normiert (Messwerte-Anzeige)
   // Sportanzeige (SportSim, spaeter evtl. Home Assistant): state 0 vor dem Spiel, 1 laeuft, 2 Pause, 3 Ende
   int sport_state = 1;

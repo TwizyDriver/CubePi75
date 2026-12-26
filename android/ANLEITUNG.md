@@ -57,6 +57,14 @@ Nicht getestet: Der Code wurde ohne Android-SDK geschrieben und nie gebaut oder 
 - Fotos werden auf dem Handy auf höchstens 256 Pixel verkleinert. GIFs gehen unverändert an CubePi75 (bis 12 MB) und laufen mit ihren Bilddauern.
 - Die Bilder liegen auf dem Pi im Ordner `~/pitest/bilder/` und sind auch über die Webseite von CubePi75 erreichbar.
 
+## Uhr und Wetter (ab Version 1.13, braucht Firmware 1.17)
+
+- Auf der Hauptseite erscheint die Karte "Uhr und Wetter". Sie öffnet die Einstellungen für die Animationen "Digitaluhr" und "Wetter".
+- Das Wetter kommt aus dem Internet (Open-Meteo), nicht von Home Assistant. CubePi75 braucht dafür WLAN mit Internet.
+- Ort: Ortsname oder Postleitzahl eintippen, "Suchen" und den Treffer antippen. Der Würfel merkt sich den Ort.
+- Wetterseiten: Temperatur ist immer dabei, Tief/Hoch, Regen und Wind lassen sich ein- und ausschalten. Dazu die Sekunden pro Seite und wie oft das Wetter abgerufen wird.
+- Uhr: Sie wechselt zwischen Uhrzeit, Datum (mit Wochentag) und Temperatur. Wähle die Seiten, die Sekunden pro Seite und den Übergang (Überblenden, Staub, Explosion, Wirbel, Glitch oder Zufall).
+
 ## WLAN einrichten (ab Version 1.6)
 
 Beim ersten Einschalten kennt CubePi75 noch kein WLAN und macht nach ein bis zwei Minuten einen eigenen Hotspot auf. Damit lässt sich das Heim-WLAN direkt aus der App einrichten:

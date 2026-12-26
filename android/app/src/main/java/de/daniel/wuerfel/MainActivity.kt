@@ -120,6 +120,24 @@ class MainActivity : Activity() {
     private lateinit var settingsView: View
     private lateinit var galleryView: View
     private lateinit var imgCard: LinearLayout
+    private lateinit var liveView: View
+    private lateinit var liveCard: LinearLayout
+    private lateinit var liveSummary: TextView
+    private lateinit var liveStatus: TextView
+    private lateinit var liveInfo: TextView
+    private lateinit var livePlace: TextView
+    private lateinit var liveQuery: EditText
+    private lateinit var liveResBox: LinearLayout
+    private lateinit var liveOptBox: LinearLayout
+    private lateinit var livePagesBox: LinearLayout
+    private lateinit var liveFxBox: LinearLayout
+    private lateinit var liveWp: SeekBar
+    private lateinit var liveRf: SeekBar
+    private lateinit var liveCp: SeekBar
+    private lateinit var liveWpLabel: TextView
+    private lateinit var liveRfLabel: TextView
+    private lateinit var liveCpLabel: TextView
+    private var liveTouch = false
     private lateinit var imgSummary: TextView
     private lateinit var galGrid: LinearLayout
     private lateinit var galSel: LinearLayout
@@ -319,6 +337,7 @@ class MainActivity : Activity() {
         renderGrid()
         renderTests()
         imgCard.visibility = if (entries.any { it.raw == "bild" }) View.VISIBLE else View.GONE
+        liveCard.visibility = if (entries.any { it.raw == "wetter" || it.raw == "digitaluhr" }) View.VISIBLE else View.GONE
         loadImgs()
     }
 
@@ -431,6 +450,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (wlanView.visibility == View.VISIBLE) showWlan(false)
+        else if (liveView.visibility == View.VISIBLE) showLive(false)
         else if (galleryView.visibility == View.VISIBLE) showGallery(false)
         else if (settingsView.visibility == View.VISIBLE) showSettings(false)
         else super.onBackPressed()
@@ -553,6 +573,10 @@ class MainActivity : Activity() {
         imgCard = card(label("Eigene Bilder", 16f, textCol, true), imgSummary)
         imgCard.addView(row(button("Galerie öffnen  ›") { showGallery(true) }), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         imgCard.visibility = View.GONE
+        liveSummary = label("", 13f, dim)
+        liveCard = card(label("Uhr und Wetter", 16f, textCol, true), liveSummary)
+        liveCard.addView(row(button("Einstellungen öffnen  ›") { showLive(true) }), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        liveCard.visibility = View.GONE
         val musicCard = card(musicSwitch)
         musicCard.addView(levelBar, LinearLayout.LayoutParams(MATCH, dp(6)).apply { topMargin = dp(8) })
         musicCard.addView(musicHint, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
@@ -586,6 +610,7 @@ class MainActivity : Activity() {
             addView(nowCard)
             addView(musicCard)
             addView(imgCard)
+            addView(liveCard)
             addView(label("Animationen", 18f, textCol, true), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6); bottomMargin = dp(8) })
             addView(filterEdit, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(10) })
             addView(chipScroll, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
@@ -671,6 +696,8 @@ class MainActivity : Activity() {
         container.addView(settingsView, FrameLayout.LayoutParams(MATCH, MATCH))
         galleryView = buildGallery()
         container.addView(galleryView, FrameLayout.LayoutParams(MATCH, MATCH))
+        liveView = buildLive()
+        container.addView(liveView, FrameLayout.LayoutParams(MATCH, MATCH))
         wlanView = buildWlan()
         container.addView(wlanView, FrameLayout.LayoutParams(MATCH, MATCH))
         if (!splashDone) {
@@ -1756,7 +1783,7 @@ class MainActivity : Activity() {
             if (r.first in 200..299 && !js.has("error")) Pair(js, null) else Pair(null, js.optString("error", "Fehler ${r.first}"))
         } catch (e: Exception) {
             Pair(null, when (r.first) {
-                404 -> "Die Software auf CubePi75 kennt noch keine eigenen Bilder (Pi aktualisieren)."
+                404 -> "Die Software auf CubePi75 kennt diese Funktion noch nicht (Pi aktualisieren)."
                 413 -> "Datei zu groß."
                 else -> "Fehler ${r.first}"
             })
@@ -2187,6 +2214,251 @@ class MainActivity : Activity() {
             addView(label("Eigene Bilder", 20f, textCol, true), LinearLayout.LayoutParams(WRAP, WRAP))
         }
         renderUpOptions()
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dp(14), dp(10), dp(14), 0)
+            visibility = View.GONE
+            isClickable = true
+            addView(top, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) })
+            addView(ScrollView(this@MainActivity).apply {
+                isVerticalScrollBarEnabled = false
+                addView(body, FrameLayout.LayoutParams(MATCH, WRAP))
+            }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        }
+    }
+
+    // ---------------------------------------------------------------- Uhr und Wetter (Wetter aus dem Internet, Einstellungen auf dem CubePi75)
+
+    private fun showLive(on: Boolean) {
+        liveView.visibility = if (on) View.VISIBLE else View.GONE
+        ui.removeCallbacks(livePoll)
+        if (on) {
+            loadLive()
+            ui.postDelayed(livePoll, 6000)
+        }
+    }
+
+    private val livePoll = object : Runnable {
+        override fun run() {
+            if (liveView.visibility == View.VISIBLE) {
+                if (!liveTouch) loadLive()
+                ui.postDelayed(this, 6000)
+            }
+        }
+    }
+
+    private fun liveMsg(t: String, bad: Boolean) {
+        liveStatus.text = t
+        liveStatus.setTextColor(if (bad) warn else dim)
+    }
+
+    private fun loadLive() {
+        if (host == null) return
+        io.execute {
+            val r = api("GET", "/api/live")
+            val js = r.first
+            ui.post {
+                if (js != null) applyLive(js)
+                else liveMsg(r.second ?: "Fehler", true)
+            }
+        }
+    }
+
+    private fun liveSet(q: String) {
+        io.execute {
+            val r = api("POST", "/api/live/set?$q")
+            val js = r.first
+            ui.post { if (js != null) applyLive(js) else liveMsg(r.second ?: "Fehler", true) }
+        }
+    }
+
+    private fun applyLive(js: JSONObject) {
+        val w = js.optJSONObject("weather") ?: return
+        val c = js.optJSONObject("clock") ?: return
+        val hasPlace = w.optBoolean("has_place")
+        val place = w.optString("place")
+        livePlace.text = if (hasPlace) place else "nicht eingestellt"
+        liveSummary.text = if (hasPlace) "Wetter für $place" else "Noch kein Ort eingestellt"
+        val ok = w.optBoolean("ok")
+        val errText = w.optString("error")
+        if (ok) {
+            val min = (w.optInt("age_s") / 60)
+            liveInfo.text = "Aktuell: ${Math.round(w.optDouble("temp"))} °C, Tief/Hoch ${Math.round(w.optDouble("tmin"))}/${Math.round(w.optDouble("tmax"))} °C, " +
+                "Regen ${w.optInt("rain_pct")} %, Wind ${Math.round(w.optDouble("wind_kmh"))} km/h ${w.optString("wind_dir")} (vor ${if (min < 1) "weniger als 1" else min.toString()} min abgerufen)"
+            liveInfo.setTextColor(dim)
+        } else if (!hasPlace) {
+            liveInfo.text = "Noch kein Ort eingestellt: Name oder Postleitzahl eingeben und suchen."
+            liveInfo.setTextColor(dim)
+        } else if (errText.isNotEmpty()) {
+            liveInfo.text = "Kein Wetter: $errText"
+            liveInfo.setTextColor(warn)
+        } else {
+            liveInfo.text = "Wetter wird abgerufen …"
+            liveInfo.setTextColor(dim)
+        }
+        // Wetterseiten
+        liveOptBox.removeAllViews()
+        val opts = ArrayList<View>()
+        for ((k, t) in listOf("minmax" to "Tief/Hoch", "rain" to "Regen", "wind" to "Wind")) {
+            val on = w.optInt(k) != 0
+            opts.add(chip(t, on) { liveSet("$k=${if (on) 0 else 1}") })
+        }
+        liveOptBox.addView(row(*opts.toTypedArray()), LinearLayout.LayoutParams(MATCH, WRAP))
+        // Seiten der Uhr (Bits: 1 Uhrzeit, 2 Datum, 4 Temperatur; mindestens eine bleibt an)
+        livePagesBox.removeAllViews()
+        val pages = c.optInt("pages", 3)
+        val pv = ArrayList<View>()
+        for ((bit, t) in listOf(1 to "Uhrzeit", 2 to "Datum", 4 to "Temperatur")) {
+            pv.add(chip(t, (pages and bit) != 0) {
+                val n = pages xor bit
+                if (n != 0) liveSet("pages=$n")
+            })
+        }
+        livePagesBox.addView(row(*pv.toTypedArray()), LinearLayout.LayoutParams(MATCH, WRAP))
+        // Übergang
+        liveFxBox.removeAllViews()
+        val fxList = listOf(0 to "Überblenden", 3 to "Staub", 4 to "Explosion", 5 to "Wirbel", 6 to "Glitch", 10 to "Zufall")
+        val curFx = c.optInt("fx", 3)
+        var i = 0
+        while (i < fxList.size) {
+            val views = ArrayList<View>()
+            for (k in i until minOf(i + 3, fxList.size)) views.add(chip(fxList[k].second, curFx == fxList[k].first) { liveSet("fx=${fxList[k].first}") })
+            liveFxBox.addView(row(*views.toTypedArray()), LinearLayout.LayoutParams(MATCH, WRAP))
+            i += 3
+        }
+        // Regler (nicht verstellen, solange der Finger darauf ist)
+        if (!liveTouch) {
+            liveWp.progress = (w.optInt("wpage", 5) - 3).coerceIn(0, 27)
+            liveRf.progress = (w.optInt("refresh", 15) / 5 - 1).coerceIn(0, 23)
+            liveCp.progress = (c.optInt("cpage", 8) - 3).coerceIn(0, 57)
+        }
+        liveWpLabel.text = "${liveWp.progress + 3} s"
+        liveRfLabel.text = "${(liveRf.progress + 1) * 5} min"
+        liveCpLabel.text = "${liveCp.progress + 3} s"
+    }
+
+    private fun liveSearch() {
+        val q = liveQuery.text.toString().trim()
+        if (q.length < 2) { liveMsg("Bitte mindestens 2 Zeichen eingeben.", true); return }
+        liveMsg("Suche …", false)
+        liveResBox.removeAllViews()
+        io.execute {
+            val r = api("GET", "/api/live/search?q=${enc(q)}", null, 30000)
+            val js = r.first
+            ui.post {
+                if (js == null) { liveMsg(r.second ?: "Suche fehlgeschlagen", true); return@post }
+                val arr = js.optJSONArray("results")
+                if (arr == null || arr.length() == 0) { liveMsg("Nichts gefunden. Anderen Namen oder die Postleitzahl probieren.", true); return@post }
+                liveMsg("Ort antippen zum Übernehmen:", false)
+                for (k in 0 until arr.length()) {
+                    val o = arr.getJSONObject(k)
+                    val name = o.optString("label")
+                    val coords = String.format(java.util.Locale.US, "lat=%.5f&lon=%.5f", o.optDouble("lat"), o.optDouble("lon"))
+                    liveResBox.addView(button(name) {
+                        liveResBox.removeAllViews()
+                        liveMsg("", false)
+                        liveSet("place=${enc(name)}&$coords")
+                    }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+                }
+            }
+        }
+    }
+
+    private fun liveSeek(max: Int, lbl: () -> TextView, text: (Int) -> String, send: (Int) -> String): SeekBar =
+        SeekBar(this).apply {
+            this.max = max
+            progressTintList = ColorStateList.valueOf(accent)
+            thumbTintList = ColorStateList.valueOf(accent)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) { lbl().text = text(p) }
+                override fun onStartTrackingTouch(s: SeekBar?) { liveTouch = true }
+                override fun onStopTrackingTouch(s: SeekBar?) {
+                    liveTouch = false
+                    liveSet(send(progress))
+                }
+            })
+        }
+
+    private fun buildLive(): View {
+        liveStatus = label("", 13f, dim)
+        liveInfo = label("", 13f, dim)
+        livePlace = label("", 13f, dim).apply { gravity = Gravity.END }
+        liveQuery = EditText(this).apply {
+            hint = "Ortsname oder PLZ"
+            setHintTextColor(dim)
+            setTextColor(textCol)
+            textSize = 14f
+            setSingleLine(true)
+            filters = arrayOf(InputFilter.LengthFilter(60))
+            background = rounded(Color.rgb(36, 38, 54), 10)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        liveResBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        liveOptBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        livePagesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        liveFxBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        liveWpLabel = label("", 13f, dim).apply { gravity = Gravity.END }
+        liveRfLabel = label("", 13f, dim).apply { gravity = Gravity.END }
+        liveCpLabel = label("", 13f, dim).apply { gravity = Gravity.END }
+        liveWp = liveSeek(27, { liveWpLabel }, { "${it + 3} s" }, { "wpage=${it + 3}" })
+        liveRf = liveSeek(23, { liveRfLabel }, { "${(it + 1) * 5} min" }, { "refresh=${(it + 1) * 5}" })
+        liveCp = liveSeek(57, { liveCpLabel }, { "${it + 3} s" }, { "cpage=${it + 3}" })
+        fun lp(top: Int) = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(top) }
+        fun lab(l: String, v: TextView) = row(label(l, 12f, dim), v)
+
+        val weatherCard = card(label("Wetter", 16f, textCol, true))
+        weatherCard.addView(label("Die Daten kommen aus dem Internet (Open-Meteo, ohne Anmeldung). CubePi75 braucht dafür WLAN mit Internet und schickt nur die Koordinaten des Orts.", 12f, dim), lp(4))
+        weatherCard.addView(lab("Ort", livePlace), lp(10))
+        weatherCard.addView(liveQuery, lp(4))
+        weatherCard.addView(row(
+            button("Suchen") { liveSearch() }.apply { background = rounded(accent, 12) },
+            button("Ort löschen") { liveResBox.removeAllViews(); liveMsg("", false); liveSet("clear=1") }
+        ), lp(6))
+        weatherCard.addView(liveResBox, lp(2))
+        weatherCard.addView(liveStatus, lp(4))
+        weatherCard.addView(liveInfo, lp(4))
+        weatherCard.addView(label("Wetterseiten (Temperatur immer)", 12f, dim), lp(10))
+        weatherCard.addView(liveOptBox, lp(2))
+        weatherCard.addView(lab("Sekunden pro Wetterseite", liveWpLabel), lp(8))
+        weatherCard.addView(liveWp, lp(0))
+        weatherCard.addView(lab("Wetter abrufen alle", liveRfLabel), lp(4))
+        weatherCard.addView(liveRf, lp(0))
+        weatherCard.addView(row(button("Wetter jetzt abrufen") {
+            liveMsg("Wird abgerufen …", false)
+            io.execute { api("POST", "/api/live/refresh"); ui.postDelayed({ loadLive() }, 4000) }
+        }), lp(8))
+
+        val clockCard = card(label("Uhr", 16f, textCol, true))
+        clockCard.addView(label("Die Uhr wechselt zwischen diesen Seiten:", 12f, dim), lp(4))
+        clockCard.addView(livePagesBox, lp(2))
+        clockCard.addView(lab("Sekunden pro Uhrseite", liveCpLabel), lp(8))
+        clockCard.addView(liveCp, lp(0))
+        clockCard.addView(label("Übergang zwischen den Seiten", 12f, dim), lp(8))
+        clockCard.addView(liveFxBox, lp(2))
+
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(24))
+            addView(weatherCard)
+            addView(clockCard)
+        }
+        val back = TextView(this).apply {
+            text = "‹"
+            textSize = 34f
+            setTextColor(textCol)
+            gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(14), dp(4))
+            contentDescription = "Zurück"
+            isClickable = true
+            setOnClickListener { showLive(false) }
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(back, LinearLayout.LayoutParams(WRAP, WRAP))
+            addView(label("Uhr und Wetter", 20f, textCol, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)

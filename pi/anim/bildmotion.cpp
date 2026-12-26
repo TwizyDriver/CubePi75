@@ -157,6 +157,7 @@ void BildMotion::step(float dt) {
 }
 
 float BildMotion::progress() const {
+  if (forced_p_ >= 0.0f) return forced_p_;
   if (mv_ == 0 || !is_cycle(scene_)) return 0.0f;
   const Cyc c = cyc_of(scene_);
   float t = t_;
@@ -273,6 +274,20 @@ void BildMotion::particles(const uint8_t *src, uint8_t *dst, bool explode, float
       if (v > o[ch]) o[ch] = v;
     }
   }
+}
+
+void BildMotion::transition(int mv, float p, float t, uint32_t cyc, const uint8_t *src, uint8_t *dst) {
+  if (!(mv == kMvDust || mv == kMvExplode || mv == kMvSwirl || mv == kMvGlitch) || p <= 0.0f) { std::memcpy(dst, src, (size_t)kCells * 3); return; }
+  const int smv = mv_, sscene = scene_;
+  const float st = t_;
+  const uint32_t scyc = cycle_;
+  mv_ = scene_ = mv;
+  t_ = t;
+  cycle_ = cyc;
+  forced_p_ = p > 1.0f ? 1.0f : p;
+  apply(src, dst);
+  forced_p_ = -1.0f;
+  mv_ = smv; scene_ = sscene; t_ = st; cycle_ = scyc;
 }
 
 void BildMotion::apply(const uint8_t *src, uint8_t *dst) {

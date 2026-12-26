@@ -322,6 +322,18 @@ Schnittstelle (alle unter `/api/img/`): `list` (GET), `up` (POST, Query `name`, 
 - Ruhende Koerner werden zusaetzlich ausgeglichen (`Sand::settle`): erst rutschen sie in das tiefste freie Nachbarfeld, dann wird aus Koernerzahl und Tiefenverteilung die Fuellhoehe berechnet, und Koerner deutlich darueber werden in freie Felder darunter versetzt (8 Paare je Schritt, Liste alle 8 Schritte neu). Ohne das bleiben verirrte Koerner an den oberen Flaechen liegen und Kantenstreifen stabil. Kosten: ca. 0,07 ms je Schritt auf dem PC (auf dem Pi ungemessen, ca. 5- bis 8-mal so viel).
 - `Sand::set_inputs` uebernimmt Schwerkraft und Schuetteln vom IMU (oder der simulierten Bewegung); vorher hat sich der Sand nie danach gerichtet.
 
+## 7c. Uhr und Wetter aus dem Internet (seit 1.17)
+
+**Uhr (`digitaluhr`):** wechselt zwischen den Seiten *Uhrzeit* (HH:MM mit blinkendem Doppelpunkt und Sekundenband), *Datum* (Wochentag-Kuerzel und TT.MM.) und *Temperatur* (Aussentemperatur, farbig nach Temperatur; nur wenn Wetterdaten da sind). Zwischen den Seiten loest sich die Anzeige mit einem waehlbaren Uebergang auf und baut die naechste Seite neu auf: Ueberblenden, Staub, Explosion, Wirbel, Glitch oder Zufall (gleiche Effekte wie bei den Bildern). Seiten, Sekunden pro Seite und Uebergang stellt man in der Webseite (Karte "Uhr und Wetter") oder in der App (Karte "Uhr und Wetter") ein. Nachts (22 bis 6 Uhr) ist die Uhr gedimmt. Die Zeit kommt von der Systemzeit des Pi (siehe oben).
+
+**Wetter (`wetter`):** Szene (sonnig, wolkig, Regen, Schnee, Gewitter, Nebel) und eine Tafel auf den drei oberen Flaechen, die abwechselnd *Temperatur*, *Tief/Hoch*, *Regenwahrscheinlichkeit* und *Wind* (Richtung und km/h) zeigt. Tief/Hoch, Regen und Wind lassen sich einzeln abschalten; Sekunden pro Seite und Abrufintervall (5 bis 120 min) sind einstellbar. Ohne Ort zeigt die Tafel "ORT --", mit Ort aber ohne Daten (kein Netz) "OFFLINE --".
+
+**Datenquelle:** [Open-Meteo](https://open-meteo.com/) (kostenlos, ohne Anmeldung; Wetterdaten: Open-Meteo.com, CC BY 4.0). Der Pi ruft per `curl` (bei Raspberry Pi OS Lite vorhanden, sonst `sudo apt install curl`) die Vorhersage fuer die eingestellten Koordinaten ab und sucht Orte ueber die Open-Meteo-Geocoding-Schnittstelle. Es gehen nur der eingegebene Suchbegriff beziehungsweise Breite/Laenge ins Netz, keine weiteren Daten. Der Pi braucht dafuer WLAN mit Internet.
+
+**Ort einstellen:** Webseite oder App: Ortsname oder Postleitzahl eingeben, "Suchen", Treffer antippen. Der Pi merkt sich den Ort in `uhrwetter.cfg` (neben dem Programm, Textdatei `schluessel=wert`), zusammen mit allen anderen Einstellungen. Schnittstelle (fuer Skripte): `GET /api/live`, `GET /api/live/search?q=...`, `POST /api/live/set?place=..&lat=..&lon=..&minmax=0|1&rain=0|1&wind=0|1&wpage=3..30&refresh=5..120&pages=1..7&cpage=3..60&fx=0|3|4|5|6|10`, `POST /api/live/refresh`. Code: `anim/netweather.*` (Abruf im Hintergrundfaden, Parser), `anim/livecfg.*` (Einstellungen), `anim/liveweb.*` (Schnittstelle), `anim/minijson.h`; Tests `test_netweather.cpp` und `test_clockviz.cpp` (ohne Netz, mit Beispielantworten).
+
+**Grenze:** Der Abruf der echten Open-Meteo-Antworten wurde bei der Entwicklung nicht von einem Rechner mit Internetzugang aus getestet; Format und Felder stammen aus der Dokumentation von Open-Meteo. Bitte am echten Wuerfel pruefen (Ortssuche, "Wetter jetzt abrufen").
+
 ## 8. Echte Auffrischrate messen
 `--led-show-refresh` gibt bei jedem Durchlauf Text aus und **bremst dabei selbst** (ueber SSH deutlich): die angezeigten Hz stimmen dann nicht mit dem Betrieb ueberein. Besser:
 ```
@@ -369,7 +381,7 @@ Erst wenn Panel A sauber ist (alle Muster in Ordnung, `get_throttled` weiter `0x
 ## Was dieses Programm noch nicht kann
 - WLAN/Hotspot: siehe Abschnitt 7b (noch nicht auf dem Pi erprobt)
 - IMU nur optional (`--imu`, MPU6050, siehe Abschnitt "IMU"); ohne ihn wird die Bewegung simuliert. Keine Tasten
-- Digitaluhr und Ringuhr (seit 1.16) laufen mit der Systemzeit des Pi (Ortszeit, Zeitzone mit `timedatectl` pruefen; ohne Netz stimmt die Zeit nur, wenn eine Uhr-Batterie/NTP sie liefert). Wetter, Messwerte, Stadion und Zufallsmodus brauchen Daten bzw. andere Animationen und fehlen in der Liste
+- Digitaluhr und Ringuhr (seit 1.16) laufen mit der Systemzeit des Pi (Ortszeit, Zeitzone mit `timedatectl` pruefen; ohne Netz stimmt die Zeit nur, wenn eine Uhr-Batterie/NTP sie liefert). Messwerte, Stadion und Zufallsmodus brauchen Daten bzw. andere Animationen und fehlen in der Liste
 - Vom ESP uebernommen: zufallsfarben, regen, sand, feuer, feuerwerk, muster, physarum, lenia, kuramoto, korallen, blitze, wasser, murmeln, schlange, schwarm. Noch nicht dabei: musik, energie (brauchen Mikrofon bzw. Daten), uhr, wetter, messwerte, stadion, zufall.
 - Ohne IMU laeuft wie beim ESP eine simulierte Bewegung (kippen, ab und zu schuetteln), damit wasser, murmeln, blitze, schwarm und Co. leben. `--no-sim` schaltet sie ab (feste Lage). Die OpenGL-Shader bekommen immer die feste Lage.
 - Farben koennen anders aussehen als auf dem ESP: die Bibliothek wendet eine eigene Helligkeitskurve an

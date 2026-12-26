@@ -52,6 +52,8 @@
 #include "fwstatus.h"
 #include "version.h"
 #include "bild.h"
+#include "livecfg.h"
+#include "netweather.h"
 #ifdef PI_GL
 #include "gl_cube.h"
 #endif
@@ -72,9 +74,14 @@ struct Fav { const char *name; bool gl; };
 static const Fav kFav[] = {{"physarum", false}, {"schaltkreis", false}, {"spirograph", false}, {"attraktor", false}, {"stroemung", false}, {"galaxie", false},
                            {"sterne", false}, {"regen", false}, {"schwarzesloch", false}, {"aurora", false},
                            {"plasma", true}, {"feuer", true}, {"matrix", true}, {"galaxie", true}, {"sterne", true}, {"kern", true}};
-static const char *const kNeedInput[] = {"wetter", "messwerte", "stadion", "zufall"};
+static const char *const kNeedInput[] = {"messwerte", "stadion", "zufall"};
 // Uhren: brauchen nur die Systemzeit des Pi (Ortszeit nach timedatectl), stehen deshalb in der Auswahl der Webseite und der App
-static const char *const kClocks[] = {"digitaluhr", "ringuhr"};
+static const char *const kClocks[] = {"digitaluhr", "ringuhr", "wetter"};   // wetter: Daten aus dem Internet (Open-Meteo), Ort in der Webseite/App
+// Datum (Ortszeit) fuer die Datumsseite der Uhr; Wochentag 0 = Montag
+static void fill_date(cube::Inputs &in) {
+  time_t t = time(nullptr); tm lt; localtime_r(&t, &lt);
+  in.date_y = lt.tm_year + 1900; in.date_m = lt.tm_mon + 1; in.date_d = lt.tm_mday; in.date_wd = (lt.tm_wday + 6) % 7;
+}
 // Sekunden seit Mitternacht (Ortszeit) mit Bruchteil, fuer die Uhr-Animationen
 static float local_clock_s() {
   timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
@@ -636,6 +643,8 @@ int main(int argc, char **argv) {
   }
   imu_switch_open();
   cube::bild::store().set_dir(exe_dir() + "/bilder", exe_dir());  // eigene Bilder (vor der Matrix: Dateien gehoeren dem Besitzer des Programmordners)
+  cube::live_cfg().open(exe_dir() + "/uhrwetter.cfg", exe_dir());   // Einstellungen von Uhr und Wetter (Datei vor der Matrix oeffnen, siehe open_last_for_write)
+  cube::weather_feed().start();                                      // holt das Wetter nur, wenn ein Ort eingestellt ist
   open_last_for_write();  // vor der Matrix: die Bibliothek gibt gleich die Root-Rechte ab, eine offene Datei bleibt beschreibbar
 
   // ---- Matrix einrichten: 64x64-Panels mit E-Leitung (1/32), FM6126A, Pinbelegung "regular" (siehe PINS.md)
@@ -948,6 +957,8 @@ int main(int argc, char **argv) {
     }
 
     in.clock_s = local_clock_s();  // Systemzeit fuer die Uhr-Animationen
+    fill_date(in);
+    cube::weather_feed().fill(in);  // Wetter aus dem Internet (nur wenn Daten da sind)
     if (audio) audio->fill(in);  // Lautstaerke, Baender, Beat (0, solange kein Ton ankommt)
     in_gl.level = in.level; in_gl.beat_id = in.beat_id; for (int k = 0; k < 16; k++) in_gl.bands[k] = in.bands[k];  // auch die Shader hoeren mit (uAud, uBeat, uAT)
 

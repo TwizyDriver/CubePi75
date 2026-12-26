@@ -126,6 +126,28 @@ button.del{color:var(--bad)}
 <div class="row"><button id="irn">Umbenennen</button><button id="ish">Zeigen</button><button id="idel" class="del">Löschen</button></div>
 </div>
 </details>
+<details class="card" id="livecard" hidden><summary>Uhr und Wetter</summary>
+<div class="hint" style="margin-top:8px">Das Wetter kommt aus dem Internet (Open-Meteo, ohne Anmeldung). Der Würfel braucht dafür WLAN mit Internet und schickt nur die Koordinaten des Orts.</div>
+<div class="lab"><b>Ort</b><span id="lvplace"></span></div>
+<input type="text" id="lvq" maxlength="60" placeholder="Ortsname oder PLZ" autocomplete="off" style="background:var(--bg);margin-top:6px">
+<div class="row"><button id="lvsearch" class="on">Suchen</button><button id="lvclear">Ort löschen</button></div>
+<div id="lvres" class="seg"></div>
+<div id="lvstat" class="hint"></div>
+<div id="lvinfo" class="hint"></div>
+<div class="lab"><span>Wetterseiten (Temperatur immer)</span></div>
+<div class="seg" id="lvopts"></div>
+<div class="lab"><span>Sekunden pro Wetterseite</span><b id="lvwpv"></b></div>
+<input type="range" id="lvwp" min="3" max="30" step="1">
+<div class="lab"><span>Wetter abrufen alle</span><b id="lvrfv"></b></div>
+<input type="range" id="lvrf" min="5" max="120" step="5">
+<div class="lab"><span>Uhr zeigt abwechselnd</span></div>
+<div class="seg" id="lvpages"></div>
+<div class="lab"><span>Sekunden pro Uhrseite</span><b id="lvcpv"></b></div>
+<input type="range" id="lvcp" min="3" max="60" step="1">
+<div class="lab"><span>Übergang zwischen den Seiten</span></div>
+<div class="seg" id="lvfx"></div>
+<div class="row"><button id="lvnow">Wetter jetzt abrufen</button></div>
+</details>
 <h2>Animationen</h2>
 <input type="search" id="q" placeholder="Animation suchen …" autocomplete="off">
 <div class="cats" id="cats"></div>
@@ -418,6 +440,7 @@ function build(){
   });
   renderCats();lastAnim=-2;renderGrid();renderTests();
   $("imgcard").hidden=!entries.some(function(e){return e.raw==="bild"});
+  $("livecard").hidden=!entries.some(function(e){return e.raw==="wetter"||e.raw==="digitaluhr"});
 }
 $("q").oninput=function(){filter=this.value.trim().toLowerCase();renderGrid()};
 $("bn").onclick=function(){send("next=1")};
@@ -436,6 +459,67 @@ br.oninput=function(){
   if(now-sendT>150){sendT=now;send("bright="+val(+br.value))}
 };
 br.onchange=function(){send("bright="+val(+br.value)).then(function(){dragging=false})};
+var live=null,lvT=0;
+function lvGet(u,post,ms){
+  var c=new AbortController(),t=setTimeout(function(){c.abort()},ms||5000);
+  return fetch(u,{method:post?"POST":"GET",signal:c.signal,cache:"no-store"}).then(function(r){clearTimeout(t);return r.json()},function(e){clearTimeout(t);throw e});
+}
+function lvMsg(t,bad){var e=$("lvstat");e.textContent=t;e.style.color=bad?"var(--bad)":""}
+function lvInfo(t,bad){var e=$("lvinfo");e.textContent=t;e.style.color=bad?"var(--bad)":""}
+function lvRender(j){
+  live=j;var w=j.weather,c=j.clock;
+  $("lvplace").textContent=w.has_place?w.place:"nicht eingestellt";
+  var ft=[[1,"Uhrzeit"],[2,"Datum"],[4,"Temperatur"]];
+  var e=$("lvpages");e.innerHTML="";
+  ft.forEach(function(x){var b=document.createElement("button");b.textContent=x[1];b.className=(c.pages&x[0])?"on":"";
+    b.onclick=function(){var n=c.pages^x[0];if(n)lvSet("pages="+n)};e.appendChild(b)});
+  var wo=[["minmax","Tief/Hoch"],["rain","Regen"],["wind","Wind"]];
+  e=$("lvopts");e.innerHTML="";
+  wo.forEach(function(x){var b=document.createElement("button");b.textContent=x[1];b.className=w[x[0]]?"on":"";
+    b.onclick=function(){lvSet(x[0]+"="+(w[x[0]]?0:1))};e.appendChild(b)});
+  segs("lvfx",[[0,"Überblenden"],[3,"Staub"],[4,"Explosion"],[5,"Wirbel"],[6,"Glitch"],[10,"Zufall"]],c.fx,function(v){lvSet("fx="+v)});
+  if(!lvT){
+    $("lvwp").value=w.wpage;$("lvrf").value=w.refresh;$("lvcp").value=c.cpage;
+  }
+  $("lvwpv").textContent=$("lvwp").value+" s";$("lvrfv").textContent=$("lvrf").value+" min";$("lvcpv").textContent=$("lvcp").value+" s";
+  if(w.ok){
+    var d=Math.round(w.age_s/60);
+    lvInfo("Aktuell: "+Math.round(w.temp)+" °C, Tief/Hoch "+Math.round(w.tmin)+"/"+Math.round(w.tmax)+" °C, Regen "+w.rain_pct+" %, Wind "+Math.round(w.wind_kmh)+" km/h "+w.wind_dir+" (vor "+(d<1?"weniger als 1":d)+" min abgerufen)");
+  }else if(!w.has_place)lvInfo("Noch kein Ort eingestellt: Name oder Postleitzahl eingeben und suchen.");
+  else lvInfo(w.error?("Kein Wetter: "+w.error):"Wetter wird abgerufen …",!!w.error);
+}
+function lvLoad(){return lvGet("/api/live").then(function(j){lvRender(j)}).catch(function(){})}
+function lvSet(q){return lvGet("/api/live/set?"+q,true).then(function(j){if(j.error)lvMsg(j.error,true);else lvRender(j)}).catch(function(){lvMsg("Keine Verbindung zum CubePi75",true)})}
+function lvSlider(id,key,unit){
+  var r=$(id);
+  r.oninput=function(){lvT=1;$(id+"v").textContent=r.value+unit};
+  r.onchange=function(){lvSet(key+"="+r.value).then(function(){lvT=0})};
+}
+lvSlider("lvwp","wpage"," s");lvSlider("lvrf","refresh"," min");lvSlider("lvcp","cpage"," s");
+$("lvsearch").onclick=function(){
+  var q=$("lvq").value.trim();
+  if(q.length<2){lvMsg("Bitte mindestens 2 Zeichen eingeben.",true);return}
+  lvMsg("Suche …");$("lvres").innerHTML="";$("lvsearch").disabled=true;
+  lvGet("/api/live/search?q="+encodeURIComponent(q),false,30000).then(function(j){
+    $("lvsearch").disabled=false;
+    if(j.error){lvMsg(j.error,true);return}
+    if(!j.results.length){lvMsg("Nichts gefunden. Anderen Namen oder die Postleitzahl probieren.",true);return}
+    lvMsg("Ort antippen zum Übernehmen:");
+    j.results.forEach(function(p){
+      var b=document.createElement("button");b.textContent=p.label;
+      b.onclick=function(){
+        $("lvres").innerHTML="";
+        lvSet("place="+encodeURIComponent(p.label)+"&lat="+p.lat+"&lon="+p.lon);
+      };
+      $("lvres").appendChild(b);
+    });
+  }).catch(function(){$("lvsearch").disabled=false;lvMsg("Suche fehlgeschlagen (Zeitüberschreitung oder keine Verbindung)",true)});
+};
+$("lvq").onkeydown=function(e){if(e.key==="Enter")$("lvsearch").onclick()};
+$("lvclear").onclick=function(){$("lvres").innerHTML="";lvSet("clear=1")};
+$("lvnow").onclick=function(){lvMsg("Wird abgerufen …");lvGet("/api/live/refresh",true).then(function(j){lvRender(j);setTimeout(lvLoad,4000)}).catch(function(){})};
+$("livecard").ontoggle=function(){if(this.open)lvLoad()};
+setInterval(function(){if(!$("livecard").hidden&&$("livecard").open&&!lvT)lvLoad()},6000);
 function start(){
   get("/api/list").then(function(l){
     names=l;build();
