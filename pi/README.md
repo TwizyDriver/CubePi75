@@ -15,7 +15,7 @@ echo "blacklist snd_bcm2835" | sudo tee /etc/modprobe.d/blacklist-rgb-matrix.con
 sudo update-initramfs -u
 ```
 - In `/boot/firmware/config.txt` (aeltere Systeme: `/boot/config.txt`): `dtparam=audio=off` (Bibliothek bricht sonst ab) und
-  `dtoverlay=disable-bt` (Bluetooth stoert das Timing).
+  **kein** `dtoverlay=disable-bt` setzen, sonst hat der Pi keinen Bluetooth-Adapter und kein Controller (Abschnitt 7g) laesst sich koppeln (aeltere Anleitungen empfahlen es; mit `isolcpus` fuer Kern 3 war am Wuerfel kein Flackern zu sehen). Steht die Zeile schon drin: auskommentieren, ggf. `sudo apt install pi-bluetooth`, Neustart.
 - In `/boot/firmware/cmdline.txt` (eine einzige Zeile!) am Ende ` isolcpus=3` anhaengen: Kern 3 gehoert dann der Anzeige.
 - `sudo raspi-config` -> Schnittstellen -> Seriell: Login-Shell **Nein** (GPIO 15 ist die E-Leitung), SPI aus. Neustart.
 - Netzteil: 5 V, mindestens 2,5 A fuer den Pi. `dmesg | grep -i volt` darf keine Unterspannung melden.
@@ -385,6 +385,8 @@ Neun Animationen in `anim/scenes.*`, `anim/scenes2.*` und `anim/arcade.*` (Test 
 ## 7g. Bluetooth-Controller fuer alle Spiele (seit 1.30)
 
 Die Spiele (Pac-Man in allen drei Varianten, Schlange, Tron, Tetris, Pong, Wuerfeln, Zauberwuerfel) nutzen den Lagesensor **nicht mehr**; der bleibt fuer die uebrigen Animationen. Gesteuert wird mit einem Bluetooth-Controller (getestet ist nur der Kern mit simulierten Tasten, siehe `test_pad.cpp`; vorgesehen ist der 8BitDo SN30 Pro im D-Input-Modus). Ohne Controller spielen alle Spiele von selbst (Pac-Man mit Autopilot, Tetris/Pong mit Computerspielern, Tron und Schlange mit ihrer KI).
+
+**Voraussetzung:** Der Pi braucht seinen Bluetooth-Adapter (`ls /sys/class/bluetooth` zeigt `hci0`). Fehlt er, steht meist `dtoverlay=disable-bt` in der `config.txt` (siehe Abschnitt 1).
 
 **Koppeln:** Web-Seite `http://<Wuerfel>/controller` (Link "Controller koppeln" auf der Startseite). Controller in den Kopplungsmodus bringen (SN30 Pro: ausschalten, **Start + B** halten bis die LED blinkt, dann die **Pair**-Taste oben 3 s halten), auf der Seite "Suchen", dann beim Controller "Koppeln". Danach verbindet er sich beim Einschalten selbst. Die Seite zeigt live, ob ein Controller da ist und welche Tasten gedrueckt sind. Dahinter laeuft `cube-pad.sh` (bluetoothctl, braucht `bluez`); der Dienst `cube` liest die Tasten direkt aus `/dev/input/event*` (er laeuft mit `--led-no-drop-privs`, also als root). `--no-pad` schaltet das ab.
 

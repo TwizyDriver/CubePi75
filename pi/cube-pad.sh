@@ -53,6 +53,8 @@ refresh_list() {   # alle dem Adapter bekannten Geraete mit Namen
     echo "$info" | grep -q 'Paired: yes' && paired=1
     echo "$info" | grep -q 'Connected: yes' && conn=1
     echo "$info" | grep -qE 'Icon: input-(gaming|joystick)' && gp=1
+    # Vor dem Koppeln kennt BlueZ das Symbol oft noch nicht: dann am Namen erkennen (8BitDo, Controller, Gamepad, Joy-Con ...)
+    [ "$gp" = 1 ] || echo "$name" | grep -qiE '8bitdo|controller|gamepad|joystick|joy-con|dualshock|dualsense|wireless pad|xbox|pro controller' && gp=1
     printf '%s\t%s\t%s\t%s\t%s\n' "$mac" "$name" "$paired" "$conn" "$gp" >>"$LIST.tmp"
   done
   sort -t "$(printf '\t')" -k5,5nr -k3,3nr "$LIST.tmp" >"$LIST.tmp2" 2>/dev/null && mv -f "$LIST.tmp2" "$LIST"
