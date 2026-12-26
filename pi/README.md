@@ -179,6 +179,8 @@ sudo systemctl stop cube                                # Dienst anhalten, z. B.
 
 Der Wuerfel zeigt den Zustand beim Start (`--net-status /run/cube/net_status`, steht in den Standardoptionen von `install_service.sh`): ein **WLAN-Symbol** auf allen sechs Flaechen. Weissblau, nacheinander aufleuchtend = Suche, **gruen** = verbunden (4 s), **orange und rot durchgestrichen** = kein WLAN, Hotspot laeuft (15 s). Danach startet die letzte Animation. Eine Bedienung per Webseite beendet das Symbol sofort. Fehlt die Statusdatei (cube-net nicht installiert), startet die Animation nach 8 s ohne Symbol.
 
+**Startzeit (gemessen am 26.12.2026 auf dem Pi 3B+, Raspberry Pi OS Lite/Trixie):** Der Wuerfel wartet nicht mehr auf `cube-net`/NetworkManager (kein `After=cube-net.service` in `cube.service`, `Wants=` bleibt). Die Unit startet dadurch nach `basic.target` (ca. 8 s nach Beginn des Userspace) statt erst nach NetworkManager (ca. 14-17 s). Neu installieren: `./install_service.sh`. Zusaetzlich `sudo touch /etc/cloud/cloud-init.disabled` (cloud-init ist nach der Ersteinrichtung nicht mehr noetig; rueckgaengig: Datei loeschen) sparte in der Messung rund 11 s (29,6 s auf 18,7 s bis `multi-user.target`). Messen: `systemd-analyze time; systemd-analyze critical-chain cube.service`.
+
 ```
 cd ~/cubepi75/pi && ./install_net.sh              # Hotspot-Name Cube75, Passwort wird abgefragt (mind. 8 Zeichen); oder ./install_net.sh MeinName
 ./install_service.sh                         # danach noch einmal: Wuerfel startet sofort und zeigt das Symbol, wartet nicht mehr auf das Netz

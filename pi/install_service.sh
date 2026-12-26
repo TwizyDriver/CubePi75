@@ -15,8 +15,8 @@ make_unit() {
 cat <<UNITEOF
 [Unit]
 Description=HUB75-Wuerfel (pi_cube)
-# Der Wuerfel startet sofort (zeigt das WLAN-Symbol), er wartet nicht auf das Netz; cube-net.service (install_net.sh) meldet den Zustand
-After=cube-net.service
+# Der Wuerfel startet sofort (zeigt das WLAN-Symbol), er wartet nicht auf das Netz und nicht auf cube-net.service (Messung 26.12.: spart ca. 5-9 s);
+# cube-net.service (install_net.sh) startet parallel dazu und meldet den Zustand ueber /run/cube/net_status
 Wants=cube-net.service
 
 [Service]
