@@ -134,12 +134,13 @@ int main() {
     t.update(16);
     CHECK(t.human_face() == 0, "Spielerflaeche startet nicht bei 0");
     in.pad_press = kPadR; t.set_inputs(in); t.update(16); in.pad_press = 0;
-    CHECK(t.human_face() == 1, "R schaltet nicht weiter");
+    CHECK(t.human_face() == 2, "R schaltet nicht weiter (Spielflaechen 0, 2, 4)");
     in.pad_press = kPadL; t.set_inputs(in); t.update(16); in.pad_press = 0;
     in.pad_press = kPadL; t.set_inputs(in); t.update(16); in.pad_press = 0;
-    CHECK(t.human_face() == 5, "L schaltet nicht zurueck");
+    CHECK(t.human_face() == 4, "L schaltet nicht zurueck");
     in.pad_press = kPadR; t.set_inputs(in); t.update(16); in.pad_press = 0;
     CHECK(t.human_face() == 0, "Flaeche 0 erwartet");
+    { Frame ff; t.render(ff); const uint8_t *q = ff.raw(); long lit1 = 0; for (int y = 0; y < 64; y++) for (int x = 64; x < 128; x++) { const uint8_t *px = q + (y * 384 + x) * 3; if (px[0] > 200 || px[2] > 200) lit1++; } CHECK(lit1 > 20, "Anzeigeflaeche 1 zeigt Level und Punkte nicht (%ld)", lit1); }
     // Stein erscheint, Links/Rechts schieben, Drehen, Sofort-Fall
     t.set_inputs(in);
     for (int i = 0; i < 5; i++) t.update(16);

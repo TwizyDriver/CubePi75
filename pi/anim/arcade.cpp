@@ -1,4 +1,5 @@
 #include "arcade.h"
+#include "textfont.h"
 #include "pad.h"
 
 #include <algorithm>
@@ -247,8 +248,8 @@ void Tetris::update(uint32_t dt_ms) {
   // Spielerflaeche waehlen (L/R) und nach dem Abziehen des Controllers dem Computerspieler zurueckgeben
   if (in_.pad_on) {
     int d = 0;
-    if (in_.pad_press & kPadR) d = 1;
-    if (in_.pad_press & kPadL) d = 5;
+    if (in_.pad_press & kPadR) d = 2;   // Spielflaechen sind 0, 2, 4
+    if (in_.pad_press & kPadL) d = 4;
     if (d) {
       Game &old = g_[human_];
       if (old.active && old.state == 0) choose(old);
@@ -261,7 +262,7 @@ void Tetris::update(uint32_t dt_ms) {
     if (old.active && old.state == 0) choose(old);
   }
   hum_prev_ = in_.pad_on;
-  for (int fc = 0; fc < 6; fc++) {
+  for (int fc = 0; fc < 6; fc += 2) {
     Game &g = g_[fc];
     const bool human = in_.pad_on && fc == human_;
     if (g.state == 0) {
@@ -305,11 +306,12 @@ void Tetris::render(Frame &f) {
   uint8_t *out = f.raw();
   const int blink = ((int)(t_ * 14.0f)) & 1;
   for (int fc = 0; fc < 6; fc++) {
-    const Game &g = g_[fc];
+    const bool info = fc & 1;                   // ungerade Flaechen zeigen Level und Punkte des Spiels links daneben
+    const Game &g = g_[info ? fc - 1 : fc];
     // Spielfeld mit fallendem Stein zusammensetzen
     uint8_t grid[kRows][kCols];
     std::memcpy(grid, g.b, sizeof grid);
-    if (g.active && g.state == 0) {
+    if (!info && g.active && g.state == 0) {
       const int8_t(*s)[2] = shape(g.type, g.rot);
       for (int c = 0; c < 4; c++) {
         const int x = g.px + s[c][0], y = g.py + s[c][1];
@@ -320,10 +322,20 @@ void Tetris::render(Frame &f) {
     const float ox = ff_.ox[fc], ax = ff_.ax[fc], bx = ff_.bx[fc], oy = ff_.oy[fc], ay = ff_.ay[fc], by = ff_.by[fc];
     const float hw = kCols * kCell * 0.5f, hh = kRows * kCell * 0.5f;    // Halbbreite/-hoehe des Feldes in Pixeln
     const int lv = level(g), sc = g.score;
+    const bool mine = in_.pad_on && (info ? fc - 1 : fc) == human_;
     SKIN_FACE_LOOP(m, {
       const float X = ox + ax * u + bx * v, Y = oy + ay * u + by * v;
       int r = 3 + (int)((Y + 45.0f) * 0.05f), gg = 4 + (int)((Y + 45.0f) * 0.07f), b = 10 + (int)((Y + 45.0f) * 0.12f);
-      const float fx = X - kFieldX + hw, fy = Y + hh;
+      if (info) {
+        if (font::text_on("LEVEL", X, Y + 19.0f, 1.3f)) { r = 120; gg = 135; b = 175; }
+        if (font::number_on(lv, X, Y + 8.0f, 2.6f)) { r = 110; gg = 225; b = 255; }
+        if (font::text_on("SCORE", X, Y - 5.0f, 1.3f)) { r = 120; gg = 135; b = 175; }
+        if (font::number_on(sc, X, Y - 16.0f, sc > 99999 ? 1.6f : 2.0f)) { r = 255; gg = 205; b = 90; }
+        if (mine && std::fabs(X) + std::fabs(Y) > 41.0f && std::fabs(X) + std::fabs(Y) < 44.0f) { r = 255; gg = 190; b = 60; }
+        p[0] = clamp8i(r); p[1] = clamp8i(gg); p[2] = clamp8i(b);
+        continue;
+      }
+      const float fx = X + hw, fy = Y + hh;
       if (fx >= 0 && fx < kCols * kCell && fy >= 0 && fy < kRows * kCell) {
         const int cx = (int)(fx / kCell), cy = (int)(fy / kCell);
         const float lx = fx - cx * kCell, ly = fy - cy * kCell;
@@ -339,20 +351,9 @@ void Tetris::render(Frame &f) {
           else if (lx < 0.8f || ly < 0.8f) { r = std::min(255, r * 5 / 4 + 30); gg = std::min(255, gg * 5 / 4 + 30); b = std::min(255, b * 5 / 4 + 30); }
           else if (lx >= kCell - 0.6f || ly >= kCell - 0.6f) { r = r * 7 / 10; gg = gg * 7 / 10; b = b * 7 / 10; }
         }
-      } else if (fx > -1.3f && fx < kCols * kCell + 1.3f && fy > -1.3f && fy < kRows * kCell + 1.3f) {
+      } else if (fx > -0.9f && fx < kCols * kCell + 0.9f && fy > -0.9f && fy < kRows * kCell + 0.9f) {
         r = 85; gg = 95; b = 130;   // Rahmen
-        if (in_.pad_on && fc == human_) { r = 255; gg = 190; b = 60; }   // Spielerflaeche: goldener Rahmen
-      }
-      // Level und Punkte rechts neben dem Feld (Ziffern 3 x 5, Abstand 4 * 1,2)
-      {
-        const float tx = X - 4.0f;
-        if (tx > -1.0f && tx < 27.0f) {
-          const float s = 1.2f;
-          if (letter_on('L', tx - 1.5f * 1.0f, Y + 15.0f, 1.0f) || letter_on('V', tx - 5.0f, Y + 15.0f, 1.0f)) { r = 120; gg = 135; b = 175; }
-          if (number_on(lv, tx, Y + 8.0f, 0.0f, 0.0f, s)) { r = 110; gg = 225; b = 255; }
-          if (letter_on('S', tx - 1.5f, Y - 4.0f, 1.0f) || letter_on('C', tx - 5.0f, Y - 4.0f, 1.0f)) { r = 120; gg = 135; b = 175; }
-          if (number_on(sc, tx, Y - 11.0f, 0.0f, 0.0f, s)) { r = 255; gg = 205; b = 90; }
-        }
+        if (mine) { r = 255; gg = 190; b = 60; }   // Spielerflaeche: goldener Rahmen
       }
       p[0] = clamp8i(r); p[1] = clamp8i(gg); p[2] = clamp8i(b);
     });

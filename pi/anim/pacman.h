@@ -3,11 +3,12 @@
 // Spielfeld: ein verkleinertes Labyrinth im Stil des Originals (19 x 21 Kacheln, links/rechts gespiegelt) mit Waenden, Geisterhaus mit Tuer,
 // Tunnel an den Seiten, Punkten, vier Kraftpillen, Fruechten und vier Geistern mit ihrer eigenen Jagdweise (Blinky jagt, Pinky lauert
 // vier Kacheln voraus, Inky zielt ueber Blinky, Clyde zieht sich in Naehe zurueck), dazu Verfolgen/Zerstreuen im Wechsel, Fluchtmodus nach
-// der Kraftpille, Augen auf dem Heimweg, drei Leben und steigende Level. Eine Kachel ist 2 Pixel gross, das Feld 38 x 42 Pixel: das ist
-// das Groesste, was in die Raute einer Wuerfelflaeche passt (Punktestand oben, Leben unten). Die uebrigen Flaechen bleiben dunkel.
+// der Kraftpille, Augen auf dem Heimweg, drei Leben und steigende Level. Eine Kachel ist 2,2 Pixel gross, das Feld 41,8 x 46,2 Pixel: das ist
+// das Groesste, was in die Raute einer Wuerfelflaeche passt. Punkte, Leben und Stufe stehen gross auf der Nachbarflaeche (Spiel auf 0, 2 oder 4, Anzeige
+// auf 1, 3 oder 5). Die uebrigen Flaechen bleiben dunkel.
 //
 // Steuerung mit dem Controller: Steuerkreuz oder Stick (vier Richtungen). Eine Abbiegewunsch wird kurz gemerkt und an der naechsten Kreuzung
-// ausgefuehrt, Umkehren geht jederzeit. L/R verlegen das Spiel auf die naechste/vorige Flaeche. Ohne Controller spielt ein Autopilot.
+// ausgefuehrt, Umkehren geht jederzeit. L/R verlegen das Spiel auf die naechste/vorige Spielflaeche (0, 2, 4). Ohne Controller spielt ein Autopilot.
 #pragma once
 #include <cstdint>
 
@@ -25,7 +26,7 @@ class Pacman : public InputAnimation {
   void render(Frame &f) override;
 
   static constexpr int kW = 19, kH = 21;
-  static constexpr float kTile = 2.0f;             // Kachelgroesse in Pixeln
+  static constexpr float kTile = 2.2f;             // Kachelgroesse in Pixeln (Feld 41,8 x 46,2: fuellt die Raute einer Flaeche)
   static constexpr int kGhosts = 4;
   enum State { Ready, Play, Dying, GameOver, Won };
   enum Mode { House, Leaving, Roam, Eyes };

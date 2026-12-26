@@ -1,4 +1,5 @@
-// Spiele auf der Wuerfelhaut, ohne Controller selbstspielend. Reines C++17, ohne Hardware. Jede der sechs Flaechen spielt ein eigenes Spiel,
+// Spiele auf der Wuerfelhaut, ohne Controller selbstspielend. Reines C++17, ohne Hardware. Tetris: drei Spiele auf den Flaechen 0, 2 und 4 (jedes fuellt
+// seine Flaeche), Level und Punkte stehen gross auf der Nachbarflaeche (1, 3, 5). Pong: jede der sechs Flaechen spielt ein eigenes Spiel,
 // aufrecht von aussen lesbar (wie die Uhr, siehe TextFrame). Mit Controller (in_.pad_on) gehoert dem Spieler EINE Flaeche (L/R wechseln sie,
 // sie ist gold markiert), die anderen fuenf spielen weiter selbst.
 //   Tetris  10 x 16 Felder je Flaeche, ein Computerspieler waehlt Drehung und Spalte (mit gelegentlichen Fehlern, damit auch mal ein Spiel endet).
@@ -19,8 +20,8 @@ class Tetris : public InputAnimation {
   void update(uint32_t dt_ms) override;
   void render(Frame &f) override;
 
-  static constexpr int kCols = 10, kRows = 20;   // klassisches Feld, Zelle 2 Pixel
-  static constexpr float kCell = 2.0f, kFieldX = -8.0f;   // Zellgroesse in Pixeln, Feldmitte (X) links von der Flaechenmitte: rechts daneben Level und Punkte
+  static constexpr int kCols = 10, kRows = 20;   // klassisches Feld, Zelle 2,9 Pixel: 29 x 58 Pixel fuellen die Raute einer Flaeche
+  static constexpr float kCell = 2.9f;   // Zellgroesse in Pixeln; Level und Punkte stehen gross auf der Nachbarflaeche (Spiel auf 0/2/4, Anzeige auf 1/3/5)
   static constexpr float kTick = 0.06f, kFlashS = 0.35f, kOverS = 1.2f;
   struct Game {
     uint8_t b[kRows][kCols] = {};   // 0 leer, 1..7 Steinart + 1

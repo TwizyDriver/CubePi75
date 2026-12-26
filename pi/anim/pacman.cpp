@@ -554,8 +554,8 @@ void Pacman::update(uint32_t dt_ms) {
   if (dt > 0.1f) dt = 0.1f;
   // Eingaben (Flanken genau einmal je Bild)
   if (in_.pad_on) {
-    if (in_.pad_press & kPadR) face_ = (face_ + 1) % 6;
-    if (in_.pad_press & kPadL) face_ = (face_ + 5) % 6;
+    if (in_.pad_press & kPadR) face_ = (face_ + 2) % 6;   // Spielflaechen 0, 2, 4; die Nachbarflaeche (1, 3, 5) zeigt die Anzeige
+    if (in_.pad_press & kPadL) face_ = (face_ + 4) % 6;
     int dx = in_.pad_dx, dy = in_.pad_dy, d = -1;
     if (dx && dy) {   // schraeg: die Achse, auf der Pac-Man gerade nicht laeuft (abbiegen)
       const bool horiz = pac_.dir == 0 || pac_.dir == 2;
@@ -579,7 +579,7 @@ void Pacman::render(Frame &f) {
   f.clear();
   uint8_t *out = f.raw();
   const int fc = face_;
-  const float W2 = kW * kTile * 0.5f, H2 = kH * kTile * 0.5f;
+  const float W2 = kW * kTile * 0.5f, H2 = kH * kTile * 0.5f, K = kTile * 0.5f;   // K: Groesse der Figuren relativ zur 2-Pixel-Kachel
   const bool flash_win = state_ == Won && (((int)(t_ * 5.0f)) & 1);
   const bool blink = ((int)(t_ * 3.5f)) & 1;
   const float pa[4] = {0.0f, kPi * 0.5f, kPi, -kPi * 0.5f};
@@ -591,7 +591,7 @@ void Pacman::render(Frame &f) {
 
   const float ex = ff_.ox[fc], ax = ff_.ax[fc], bx = ff_.bx[fc], ey = ff_.oy[fc], ay = ff_.ay[fc], by = ff_.by[fc];
   const PanelMap &m = pm_[fc];
-  char buf[16];
+  char buf[16], buf2[16];
   std::snprintf(buf, sizeof buf, "%d", score_ > 999999 ? 999999 : score_);
   const bool show_pac = state_ != GameOver && !(state_ == Dying && state_t_ > 1.55f);
   const bool show_ghosts = state_ != Dying && state_ != GameOver;
@@ -606,7 +606,7 @@ void Pacman::render(Frame &f) {
       if (kMaze[iy][ix] == '#') {
         // Waende als duenne Linien durch die Kachelmitten der Randkacheln: Bloecke werden hohl, Gaenge bleiben breit
         if (rim(ix, iy)) {
-          const float hw = 0.56f, cxl = fx - kTile * 0.5f, cyl = fy - kTile * 0.5f;
+          const float hw = 0.56f * K, cxl = fx - kTile * 0.5f, cyl = fy - kTile * 0.5f;
           bool e = std::fabs(cxl) < hw && std::fabs(cyl) < hw;
           if (!e && std::fabs(cyl) < hw) e = (cxl > 0 && rim(ix + 1, iy)) || (cxl < 0 && rim(ix - 1, iy));
           if (!e && std::fabs(cxl) < hw) e = (cyl > 0 && rim(ix, iy + 1)) || (cyl < 0 && rim(ix, iy - 1));
@@ -617,23 +617,23 @@ void Pacman::render(Frame &f) {
           }
         }
       } else if (kMaze[iy][ix] == '-') {
-        if (std::fabs(fy - kTile * 0.5f) < 0.55f) { r = 255; g = 184; b = 222; }
+        if (std::fabs(fy - kTile * 0.5f) < 0.55f * K) { r = 255; g = 184; b = 222; }
       } else {
         const uint8_t k = dot_[iy][ix];
-        const float dx = fx - kTile * 0.5f, dy = fy - kTile * 0.5f, d2 = dx * dx + dy * dy;
+        const float dx = (fx - kTile * 0.5f) / K, dy = (fy - kTile * 0.5f) / K, d2 = dx * dx + dy * dy;
         if (k == 1 && d2 < 0.56f) { r = 255; g = 184; b = 151; }
         else if (k == 2 && d2 < 1.9f && (blink || state_ != Play)) { r = 255; g = 200; b = 170; }
       }
     }
     // Frucht (Kirschen)
     if (fruit_on_ && (fruit_t_ > 2.0f || blink)) {
-      const float dx = X - sx(9.5f), dy = Y - sy(15.5f);
+      const float dx = (X - sx(9.5f)) / K, dy = (Y - sy(15.5f)) / K;
       if ((dx + 0.85f) * (dx + 0.85f) + (dy - 0.6f) * (dy - 0.6f) < 0.95f || (dx - 0.85f) * (dx - 0.85f) + (dy - 0.6f) * (dy - 0.6f) < 0.95f) { r = 255; g = 20; b = 40; }
       else if (dy < 0.0f && dy > -1.7f && std::fabs(dx - (dy + 0.4f) * 0.0f) < 1.2f && std::fabs(std::fabs(dx) - (0.0f - dy) * 0.5f) < 0.45f) { r = 60; g = 220; b = 60; }
     }
     // Pac-Man
     if (show_pac) {
-      const float dx = X - sx(pac_.x), dy = Y - sy(pac_.y);
+      const float dx = (X - sx(pac_.x)) / K, dy = (Y - sy(pac_.y)) / K;
       const float R = 1.72f;
       if (dx * dx + dy * dy <= R * R) {
         float mouth = 0.0f;
@@ -652,10 +652,10 @@ void Pacman::render(Frame &f) {
         if (gh.eaten_t > 0 && gh.mode == Eyes && freeze_t_ > 0) {
           char t3[8];
           std::snprintf(t3, sizeof t3, "%d", gh.eaten_pts);
-          if (text_on(t3, X - sx(gh.e.x), Y - sy(gh.e.y), 0.75f)) { r = 0; g = 220; b = 255; }
+          if (text_on(t3, X - sx(gh.e.x), Y - sy(gh.e.y), 0.75f * K)) { r = 0; g = 220; b = 255; }
           continue;
         }
-        const float dx = X - sx(gh.e.x), dy = Y - sy(gh.e.y);
+        const float dx = (X - sx(gh.e.x)) / K, dy = (Y - sy(gh.e.y)) / K;
         if (std::fabs(dx) > 2.2f || std::fabs(dy) > 2.2f) continue;
         const float R = 1.65f;
         const int dir = gh.e.dir >= 0 ? gh.e.dir : 2;
@@ -688,23 +688,40 @@ void Pacman::render(Frame &f) {
           }
         }
       }
-    // Text: Punkte oben, Leben und Level unten, READY! / GAME OVER
-    if (text_on(buf, X, Y + 25.0f, 1.0f)) { r = 235; g = 235; b = 255; }
-    for (int i = 0; i < lives_ - (state_ == Play || state_ == Dying ? 1 : 0) && i < 5; i++) {
-      const float dx = X - (-14.0f + i * 4.4f), dy = Y - 25.0f;
-      if (dx * dx + dy * dy <= 1.5f * 1.5f && !(dx > 0.1f && std::fabs(dy) < dx * 0.55f)) { r = 255; g = 230; b = 0; }
-    }
-    {
-      const float dx = X - 15.0f, dy = Y - 25.0f;   // Frucht des Levels
-      if ((dx + 0.7f) * (dx + 0.7f) + (dy - 0.6f) * (dy - 0.6f) < 0.8f || (dx - 0.7f) * (dx - 0.7f) + (dy - 0.6f) * (dy - 0.6f) < 0.8f) { r = 255; g = 20; b = 40; }
-    }
-    if (state_ == Ready && text_on("READY!", X, Y - 2.0f, 0.85f)) { r = 255; g = 255; b = 0; }
+    // Meldungen in der Mitte des Spielfelds
+    if (state_ == Ready && text_on("READY!", X, Y - 2.0f * K, 0.95f)) { r = 255; g = 255; b = 0; }
     if (state_ == GameOver) {
-      if (text_on("GAME", X, Y + 3.5f, 0.85f) || text_on("OVER", X, Y - 3.5f, 0.85f)) { r = 255; g = 40; b = 40; }
+      if (text_on("GAME", X, Y + 3.8f, 0.95f) || text_on("OVER", X, Y - 3.8f, 0.95f)) { r = 255; g = 40; b = 40; }
     }
     p[0] = (uint8_t)std::min(255, r); p[1] = (uint8_t)std::min(255, g); p[2] = (uint8_t)std::min(255, b);
   });
   (void)out;
+
+  // Anzeigeflaeche (Nachbarflaeche): Punkte, Leben, Stufe, Frucht
+  {
+    const int ic = fc + 1;
+    const float ex2 = ff_.ox[ic], ax2 = ff_.ax[ic], bx2 = ff_.bx[ic], ey2 = ff_.oy[ic], ay2 = ff_.ay[ic], by2 = ff_.by[ic];
+    const PanelMap &m2 = pm_[ic];
+    const int lives_shown = std::max(0, lives_ - ((state_ == Play || state_ == Dying) ? 1 : 0));
+    SKIN_FACE_LOOP(m2, {
+      const float X = ex2 + ax2 * u + bx2 * v, Y = ey2 + ay2 * u + by2 * v;
+      int r = 2, g = 3, b = 9 + (int)((Y + 45.0f) * 0.1f);
+      if (text_on("SCORE", X, Y + 19.0f, 1.3f)) { r = 120; g = 135; b = 175; }
+      if (text_on(buf, X, Y + 9.0f, score_ > 99999 ? 1.9f : 2.4f)) { r = 255; g = 215; b = 80; }
+      if (text_on("LEVEL", X, Y - 2.0f, 1.3f)) { r = 120; g = 135; b = 175; }
+      std::snprintf(buf2, sizeof buf2, "%d", level_);
+      if (text_on(buf2, X, Y - 11.0f, 2.2f)) { r = 110; g = 225; b = 255; }
+      for (int i = 0; i < lives_shown && i < 6; i++) {   // Leben: kleine Pac-Man
+        const float dx = X - (-(lives_shown - 1) * 2.6f + i * 5.2f), dy = Y - 22.0f;
+        if (dx * dx + dy * dy <= 2.0f * 2.0f && !(dx > 0.2f && std::fabs(dy) < dx * 0.6f)) { r = 255; g = 230; b = 0; }
+      }
+      {
+        const float dx = X - 14.0f, dy = Y - 22.0f;   // Frucht der Stufe
+        if ((dx + 0.9f) * (dx + 0.9f) + (dy - 0.7f) * (dy - 0.7f) < 1.1f || (dx - 0.9f) * (dx - 0.9f) + (dy - 0.7f) * (dy - 0.7f) < 1.1f) { r = 255; g = 20; b = 40; }
+      }
+      p[0] = (uint8_t)std::min(255, r); p[1] = (uint8_t)std::min(255, g); p[2] = (uint8_t)std::min(255, b);
+    });
+  }
 }
 
 }  // namespace cube

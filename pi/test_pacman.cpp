@@ -170,10 +170,10 @@ int main() {
     Pacman a(pi_layout::blocks, 5);
     cube::Inputs i = pad(0, 0);
     i.pad_press = cube::kPadR; a.set_inputs(i); a.update(16);
-    CHECK(a.face() == 1, "R: naechste Flaeche");
+    CHECK(a.face() == 2, "R: naechste Spielflaeche");
     i.pad_press = cube::kPadL; a.set_inputs(i); a.update(16);
     i.pad_press = cube::kPadL; a.set_inputs(i); a.update(16);
-    CHECK(a.face() == 5, "L: vorige Flaeche");
+    CHECK(a.face() == 4, "L: vorige Spielflaeche");
   }
 
   // ---- Autopilot: lange Laufzeit, immer in erlaubten Kacheln, frisst fleissig
@@ -210,12 +210,10 @@ int main() {
         if (p[2] > 200 && p[0] < 90) blue++;
         if (p[0] > 200 && p[1] > 200 && p[2] < 60) yellow++;
       }
-    long others = 0;
-    int fc = -1;
+    int lit_faces = 0;
     long mx = 0;
-    for (int k = 0; k < 6; k++) if (lit[k] > mx) { mx = lit[k]; fc = k; }
-    for (int k = 0; k < 6; k++) if (k != fc) others += lit[k];
-    CHECK(mx > 300 && others == 0, "nur eine Flaeche leuchtet (%ld, andere %ld)", mx, others);
+    for (int k = 0; k < 6; k++) { if (lit[k] > 0) lit_faces++; if (lit[k] > mx) mx = lit[k]; }
+    CHECK(lit_faces == 2 && mx > 500, "Spielflaeche und Anzeigeflaeche leuchten, sonst nichts (%d Flaechen, max %ld)", lit_faces, mx);
     CHECK(blue > 80 && yellow >= 3, "Waende (%ld) und Pac-Man (%ld) sichtbar", blue, yellow);
   }
 
