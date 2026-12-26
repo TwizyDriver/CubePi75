@@ -7,7 +7,7 @@
 
 namespace cube {
 
-// Namen: stroemung, gluehwuermchen, galaxie, wellen, tron, pacman, pacmanunten, pacman6, hologramm, holoformen, holoraster, plasmakugel, schwarzesloch, auge, aurora, supernova, planet, sternschnuppen, reaktion, lorenz, voronoi, glasfaser, reaktorkern, sternenstaub, musik, startlogo, bild, ameise, flummis, leben, schnee, lichterkette, sterne, zuckerstange, kantenlauf, wuerfeln, tageshimmel, wetterszene,
+// Namen: stroemung, gluehwuermchen, galaxie, wellen, tron, pacman, pacmanunten, pacman6, hologramm, holoformen, holoraster, plasmakugel, schwarzesloch, auge, aurora, supernova, planet, sternschnuppen, reaktion, lorenz, voronoi, glasfaser, reaktorkern, sternenstaub, musik, startlogo, bild, ameise, flummis, leben, schnee, lichterkette, sterne, zuckerstange, kantenlauf, wuerfeln, tageshimmel, wetterszene, kamin, unterwasser, fraktal,
 // digitaluhr, ringuhr, wetter, messwerte. nullptr bei unbekanntem Namen.
 std::unique_ptr<Animation> make_by_name(const char *name, const CubeLayout &layout);
 

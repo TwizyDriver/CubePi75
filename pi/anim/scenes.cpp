@@ -47,6 +47,23 @@ const HuePalette &huepal() {
 
 }  // namespace
 
+// ------------------------------------------------------------------ DirTable
+
+DirTable::DirTable() {
+  resize((size_t)6 * 4096 * 3);
+  FaceVec fv[6];
+  face_vectors(fv);
+  for (int fc = 0; fc < 6; fc++)
+    for (int v = 0; v < FACE; v++)
+      for (int u = 0; u < FACE; u++) {
+        float q[3];
+        for (int k = 0; k < 3; k++) q[k] = fv[fc].p0[k] + fv[fc].ru[k] * u + fv[fc].rv[k] * v;
+        const float inv = 1.0f / std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+        float *d = &(*this)[((size_t)fc * 4096 + v * 64 + u) * 3];
+        for (int k = 0; k < 3; k++) d[k] = q[k] * inv;
+      }
+}
+
 // ------------------------------------------------------------------ Splatter
 
 Splatter::Splatter(const CubeLayout &layout) {
@@ -313,19 +330,7 @@ SkyScene::SkyScene(const CubeLayout &layout, uint32_t seed, bool use_weather) : 
   face_vectors(fv_);
   t_ = rnd() * 100.0f;
   for (Drop &d : drop_) respawn(d, true);
-  dir_.resize((size_t)6 * 4096 * 3);
   cloud_.assign((size_t)6 * 32 * 32, 0.0f);
-  for (int fc = 0; fc < 6; fc++) {
-    const FaceVec &g = fv_[fc];
-    for (int v = 0; v < FACE; v++)
-      for (int u = 0; u < FACE; u++) {
-        float q[3];
-        for (int k = 0; k < 3; k++) q[k] = g.p0[k] + g.ru[k] * u + g.rv[k] * v;
-        const float inv = 1.0f / std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
-        float *d = &dir_[((size_t)fc * 4096 + v * 64 + u) * 3];
-        for (int k = 0; k < 3; k++) d[k] = q[k] * inv;
-      }
-  }
 }
 
 // Wolkenfeld auf 32 x 32 je Flaeche (wird beim Zeichnen bilinear vergroessert); Wolken wandern langsam

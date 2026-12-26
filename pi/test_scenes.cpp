@@ -1,11 +1,13 @@
 // Prueft Kantenlauf, Wuerfeln, Tageshimmel und Wetterszene (anim/scenes.*).
 #include <cmath>
+#include <algorithm>
 #include <cstdio>
 #include <set>
 
 #include "anim.h"
 #include "pi_layout.h"
 #include "scenes.h"
+#include "scenes2.h"
 
 using namespace cube;
 static int fails = 0;
@@ -166,6 +168,87 @@ int main() {
       if (sc == 0) CHECK(stddev(f) > 20, "Sonne ohne Kontrast (%.1f)", stddev(f));
     }
     CHECK(drops_ok, "Tropfen verlassen die Haut");
+  }
+  // --- Kamin, Unterwasser, Fraktal
+  {
+    const CubeLayout &L = pi_layout::blocks;
+    auto block_lum = [&](Frame &fr, const int blocks[3]) {
+      double s = 0;
+      for (int b = 0; b < 3; b++)
+        for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
+          const uint8_t *px = fr.raw() + (y * W + blocks[b] * 64 + x) * 3;
+          s += px[0] + px[1] + px[2];
+        }
+      return s / (3 * 64 * 64 * 3);
+    };
+    Inputs in;
+    // Kamin: Flammen unten, oben dunkel, Funken entstehen und bleiben auf den unteren Flaechen
+    {
+      Hearth h(L, 2);
+      h.set_inputs(in);
+      int max_sparks = 0;
+      bool sp_ok = true;
+      for (int i = 0; i < 600; i++) {
+        h.update(16);
+        max_sparks = std::max(max_sparks, h.active_sparks());
+        for (const Hearth::Spark &sp : h.spark_) if (sp.on && (sp.face < 3 || sp.face > 5 || sp.u < -1 || sp.v < -1 || sp.u > 64 || sp.v > 64)) sp_ok = false;
+      }
+      h.render(f);
+      const double up = block_lum(f, L.upper), lo = block_lum(f, L.lower);
+      printf("Kamin: Helligkeit oben %.1f unten %.1f, bis zu %d Funken\n", up, lo, max_sparks);
+      CHECK(lo > up * 2 && lo > 8, "Kamin: unten nicht heller als oben");
+      CHECK(max_sparks > 0 && sp_ok, "Kamin: Funken fehlen oder verlassen die Flaeche");
+    }
+    // Unterwasser: oben heller als unten, Blasen und Quallen bleiben auf der Haut
+    {
+      Aquarium a(L, 2);
+      bool skin_ok = true;
+      for (int i = 0; i < 3000; i++) {
+        const float t = i * 0.01f;
+        in.down[0] = -0.5f - 0.3f * std::sin(t); in.down[1] = -0.5f + 0.3f * std::cos(t * 0.7f); in.down[2] = -0.6f;
+        a.set_inputs(in);
+        a.update(16);
+        for (const Aquarium::Bubble &b : a.bub_) {
+          if (std::fabs(std::fabs(b.p[b.face % 3]) - 1.0f) > 0.02f) skin_ok = false;
+          for (int c = 0; c < 3; c++) if (std::fabs(b.p[c]) > 1.0001f) skin_ok = false;
+        }
+        for (const Aquarium::Jelly &j : a.jel_) {
+          if (std::fabs(std::fabs(j.p[j.face % 3]) - 1.0f) > 0.02f) skin_ok = false;
+          for (int c = 0; c < 3; c++) if (std::fabs(j.p[c]) > 1.0001f) skin_ok = false;
+        }
+      }
+      CHECK(skin_ok, "Unterwasser: Blasen oder Quallen verlassen die Haut");
+      in.down[0] = in.down[1] = in.down[2] = -0.57735027f;
+      a.set_inputs(in);
+      for (int i = 0; i < 20; i++) a.update(16);
+      a.render(f);
+      const double up = block_lum(f, L.upper), lo = block_lum(f, L.lower);
+      printf("Unterwasser: Helligkeit oben %.1f unten %.1f\n", up, lo);
+      CHECK(up > lo * 1.4, "Unterwasser: oben nicht heller als unten");
+    }
+    // Fraktal
+    {
+      JuliaSphere j(L, 2);
+      j.set_inputs(in);
+      const uint8_t *c = j.cells();
+      double mean = 0, var = 0;
+      const int n = JuliaSphere::CELLS * 3;
+      for (int i = 0; i < n; i++) mean += c[i];
+      mean /= n;
+      for (int i = 0; i < n; i++) var += (c[i] - mean) * (c[i] - mean);
+      const double sd = std::sqrt(var / n);
+      CHECK(sd > 25, "Fraktal: kaum Struktur (%.1f)", sd);
+      CHECK(std::fabs(std::hypot(j.c_re(), j.c_im()) - 0.7885f) < 2e-3f, "Fraktal: Parameter nicht auf dem Kreis");
+      j.render(f);
+      const double m0 = mean_lum(f);
+      CHECK(m0 > 20, "Fraktal zu dunkel (%.1f)", m0);
+      uint64_t h0 = 0, h1 = 0;
+      for (int i = 0; i < 384 * 64 * 3; i += 7) h0 = h0 * 31 + f.raw()[i];
+      for (int i = 0; i < 700; i++) j.update(16);
+      j.render(f);
+      for (int i = 0; i < 384 * 64 * 3; i += 7) h1 = h1 * 31 + f.raw()[i];
+      CHECK(h0 != h1, "Fraktal bewegt sich nicht");
+    }
   }
   printf(fails ? "test_scenes: %d Fehler\n" : "test_scenes ok\n", fails);
   return fails ? 1 : 0;

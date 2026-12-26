@@ -56,6 +56,7 @@
 #endif
 #if __has_include("scenes.h")
 #include "scenes.h"
+#include "scenes2.h"
 #define HAVE_SCENES 1
 #endif
 #if __has_include("cells.h")
@@ -180,6 +181,9 @@ std::unique_ptr<Animation> make_by_name(const char *n, const CubeLayout &l) {
   if (is("wuerfeln")) return std::make_unique<DiceRoll>(l, 7);
   if (is("tageshimmel")) return std::make_unique<SkyScene>(l, 7, false);
   if (is("wetterszene")) return std::make_unique<SkyScene>(l, 7, true);
+  if (is("kamin")) return std::make_unique<Hearth>(l, 7);
+  if (is("unterwasser")) return std::make_unique<Aquarium>(l, 7);
+  if (is("fraktal")) return std::make_unique<JuliaSphere>(l, 7);
 #endif
 #ifdef HAVE_CELLS
   if (is("zyklisch")) return std::make_unique<CyclicCA>(l, 7);

@@ -15,6 +15,12 @@
 
 namespace cube {
 
+// Richtung (Einheitsvektor vom Mittelpunkt) je Pixel: dir[(face*4096 + v*64 + u)*3], kanonische Koordinaten. Spart Wurzel und Division je Bild.
+struct DirTable : std::vector<float> {
+  DirTable();
+  const float *face(int fc) const { return data() + (size_t)fc * 4096 * 3; }
+};
+
 // Leuchtpunkt auf der Haut: addiert einen weichen Fleck an der 3D-Position q (Wuerfelkoordinaten, Kantenlaenge 2) auf alle Flaechen,
 // die ihm nahe liegen (an Kanten und Ecken sind es zwei oder drei). rgb in 0..255, gain skaliert, sigma in Pixeln.
 class Splatter {
@@ -118,7 +124,7 @@ class SkyScene : public InputAnimation {
   float cover_ = 0.3f;     // Wolkenanteil 0..1 (weich nachgefuehrt)
   float cover_target_ = 0.3f;
   float fog_ = 0;
-  std::vector<float> dir_;     // Richtung (Einheitsvektor) je Pixel: [(face*4096 + v*64 + u)*3]
+  DirTable dir_;
   std::vector<float> cloud_;   // Wolkenfeld 0..1, 32 x 32 je Flaeche
   float cloud_t_ = 1.0f;
 };

@@ -9,7 +9,7 @@ GL ?= 1
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter
 ANIM = anim/anim.cpp anim/geom.cpp anim/sand.cpp anim/effects.cpp anim/patterns.cpp anim/life.cpp anim/skin.cpp anim/toys.cpp anim/motion_sim.cpp \
        anim/audio.cpp anim/energy.cpp anim/viz.cpp anim/musicfx.cpp anim/bildmotion.cpp anim/walk.cpp anim/nature.cpp anim/games.cpp anim/xmas.cpp anim/clockviz.cpp anim/world.cpp \
-       anim/art.cpp anim/scenes.cpp anim/cells.cpp anim/draw.cpp anim/rubik.cpp anim/circuit.cpp anim/shuffle.cpp anim/sport.cpp anim/pacman.cpp anim/holo.cpp anim/eyecatch.cpp anim/cosmos.cpp anim/gen.cpp anim/dust.cpp anim/startlogo.cpp anim/version.cpp anim/fwprogress.cpp anim/fwstatus.cpp anim/gifdec.cpp anim/bild.cpp anim/bildweb.cpp anim/netweather.cpp anim/livecfg.cpp anim/liveweb.cpp anim/alarm.cpp anim/timerviz.cpp anim/alarmweb.cpp anim/haapi.cpp anim/registry.cpp anim/webctl.cpp
+       anim/art.cpp anim/scenes.cpp anim/scenes2.cpp anim/cells.cpp anim/draw.cpp anim/rubik.cpp anim/circuit.cpp anim/shuffle.cpp anim/sport.cpp anim/pacman.cpp anim/holo.cpp anim/eyecatch.cpp anim/cosmos.cpp anim/gen.cpp anim/dust.cpp anim/startlogo.cpp anim/version.cpp anim/fwprogress.cpp anim/fwstatus.cpp anim/gifdec.cpp anim/bild.cpp anim/bildweb.cpp anim/netweather.cpp anim/livecfg.cpp anim/liveweb.cpp anim/alarm.cpp anim/timerviz.cpp anim/alarmweb.cpp anim/haapi.cpp anim/registry.cpp anim/webctl.cpp
 OBJ = $(ANIM:anim/%.cpp=obj/%.o)
 # Aendert sich ein Header, werden alle Objektdateien neu gebaut (sonst bleiben Objekte mit altem Klassenaufbau stehen und stuerzen ab)
 HDRS = $(wildcard anim/*.h)
