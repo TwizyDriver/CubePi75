@@ -624,12 +624,12 @@ class MainActivity : Activity() {
         val settingsBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(4), 0, dp(24))
-            addView(card(label("Verbindung", 16f, textCol, true), statusText, hostEdit, row(connectBtn, searchBtn), button("WLAN des Würfels einrichten …") { showSettings(false); showWlan(true) }))
+            addView(card(label("Verbindung", 16f, textCol, true), statusText, hostEdit, row(connectBtn, searchBtn), button("WLAN von CubePi75 einrichten …") { showSettings(false); showWlan(true) }))
             addView(card(label("Lagesensor", 16f, textCol, true), imuSwitch, imuInfo))
             addView(card(label("Ton", 16f, textCol, true), micBox, musicInfo))
             addView(card(
                 label("Test- und Kalibriermuster", 16f, textCol, true),
-                label("Zum Einrichten des Würfels. Ein Tipp startet das Muster.", 13f, dim),
+                label("Zum Einrichten von CubePi75. Ein Tipp startet das Muster.", 13f, dim),
                 testBox
             ))
             addView(buildFwCard())
@@ -823,7 +823,7 @@ class MainActivity : Activity() {
                     connectTo(found)
                 } else {
                     host = null
-                    statusText.text = "CubePi75 nicht gefunden. Ist das Handy im selben WLAN? Neuer Würfel ohne WLAN: unten „WLAN des Würfels einrichten“."
+                    statusText.text = "CubePi75 nicht gefunden. Ist das Handy im selben WLAN? Neuer CubePi75 ohne WLAN: unten „WLAN von CubePi75 einrichten“."
                 }
             }
         }.start()
@@ -893,7 +893,7 @@ class MainActivity : Activity() {
     private var fwLostSince = 0L
 
     private fun buildFwCard(): View {
-        fwInfo = label("Firmware auf dem Würfel: …", 13f, dim)
+        fwInfo = label("Firmware auf CubePi75: …", 13f, dim)
         fwBtn = button("Firmware-Datei wählen und installieren …") { pickFirmware() }
         fwBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -902,9 +902,9 @@ class MainActivity : Activity() {
         }
         fwMsg = label("", 14f, warn).apply { visibility = View.GONE }
         val c = card(
-            label("Firmware des Würfels", 16f, textCol, true),
+            label("Firmware von CubePi75", 16f, textCol, true),
             fwInfo,
-            label("Zip-Datei der Pi-Software (z. B. pitest.zip) wählen. Der Würfel baut sie selbst und zeigt den Fortschritt als Prozentzahl. Bei einem Fehler bleibt die alte Version.", 12f, dim),
+            label("Zip-Datei der Pi-Software (z. B. pitest.zip) wählen. CubePi75 baut sie selbst und zeigt den Fortschritt als Prozentzahl. Bei einem Fehler bleibt die alte Version.", 12f, dim),
             fwBtn
         )
         c.addView(fwBar, LinearLayout.LayoutParams(MATCH, dp(8)).apply { topMargin = dp(10) })
@@ -928,7 +928,7 @@ class MainActivity : Activity() {
         val name = displayName(u)
         AlertDialog.Builder(this)
             .setTitle("Firmware installieren?")
-            .setMessage("„$name“ auf den Würfel laden und installieren. Der Würfel baut die Software und startet danach neu (ein paar Minuten, je nach Änderung). Bei einem Fehler bleibt die alte Version.")
+            .setMessage("„$name“ auf CubePi75 laden und installieren. CubePi75 baut die Software und startet danach neu (ein paar Minuten, je nach Änderung). Bei einem Fehler bleibt die alte Version.")
             .setPositiveButton("Installieren") { _, _ -> uploadFirmware(u) }
             .setNegativeButton("Abbrechen", null)
             .show()
@@ -1038,7 +1038,7 @@ class MainActivity : Activity() {
         val shutdown = act == "shutdown"
         AlertDialog.Builder(this)
             .setTitle(if (shutdown) "Pi herunterfahren?" else "Pi neu starten?")
-            .setMessage(if (shutdown) "Der CubePi75 fährt herunter. Den Strom erst nach etwa 20 Sekunden trennen. Zum Wiedereinschalten Strom aus und an." else "Der CubePi75 startet neu (dauert etwa eine halbe Minute).")
+            .setMessage(if (shutdown) "CubePi75 fährt herunter. Den Strom erst nach etwa 20 Sekunden trennen. Zum Wiedereinschalten Strom aus und an." else "CubePi75 startet neu (dauert etwa eine halbe Minute).")
             .setPositiveButton(if (shutdown) "Herunterfahren" else "Neustart") { _, _ -> sendPower(act) }
             .setNegativeButton("Abbrechen", null)
             .show()
@@ -1101,7 +1101,7 @@ class MainActivity : Activity() {
                         pwrAct = ""
                         pwrOff.isEnabled = true
                         pwrReboot.isEnabled = true
-                        pwrShow("Der CubePi75 meldet sich nicht mehr. Bitte Strom aus und an.", bad)
+                        pwrShow("CubePi75 meldet sich nicht mehr. Bitte Strom aus und an.", bad)
                         return@post
                     }
                 }
@@ -1132,10 +1132,10 @@ class MainActivity : Activity() {
                 if (jf == null) {
                     if (fwLostSince == 0L) fwLostSince = System.currentTimeMillis()
                     if (System.currentTimeMillis() - fwLostSince > 180000) {
-                        fwFinish(false, "Der Würfel meldet sich nicht mehr. Bitte Strom aus und an, dann Version prüfen.")
+                        fwFinish(false, "CubePi75 meldet sich nicht mehr. Bitte Strom aus und an, dann Version prüfen.")
                         return@post
                     }
-                    fwShow("Neustart: Würfel startet neu …", warn, 96)
+                    fwShow("Neustart: CubePi75 startet neu …", warn, 96)
                     ui.postDelayed({ fwPoll(t0) }, 2000)
                     return@post
                 }
@@ -1148,7 +1148,7 @@ class MainActivity : Activity() {
                 when (ph) {
                     "done" -> {
                         cubeVer = ver
-                        fwInfo.text = "Firmware auf dem Würfel: Version $ver"
+                        fwInfo.text = "Firmware auf CubePi75: Version $ver"
                         fwFinish(true, "Fertig: Version $ver läuft.")
                         connectTo(h ?: "")
                         return@post
@@ -1240,13 +1240,13 @@ class MainActivity : Activity() {
     private fun wlanOffline() {
         wlanGuide.visibility = View.VISIBLE
         if (wlanWaitReturn) {
-            wlanStateText.text = "Der Würfel wechselt ins Heim-WLAN …"
+            wlanStateText.text = "CubePi75 wechselt ins Heim-WLAN …"
             wlanStateText.setTextColor(warn)
-            wlanInfoText.text = "Verbinde dein Handy jetzt wieder mit deinem normalen WLAN. Die App sucht den Würfel dann von selbst."
+            wlanInfoText.text = "Verbinde dein Handy jetzt wieder mit deinem normalen WLAN. Die App sucht CubePi75 dann von selbst."
         } else {
-            wlanStateText.text = "Würfel nicht erreichbar"
+            wlanStateText.text = "CubePi75 nicht erreichbar"
             wlanStateText.setTextColor(bad)
-            wlanInfoText.text = "Verbinde das Handy mit dem Hotspot des Würfels (siehe unten) und komme dann hierher zurück."
+            wlanInfoText.text = "Verbinde das Handy mit dem Hotspot von CubePi75 (siehe unten) und komme dann hierher zurück."
         }
         // alle paar Sekunden neu suchen: nach dem Wechsel des Handy-WLANs ist der Würfel unter einer anderen Adresse erreichbar
         val now = System.currentTimeMillis()
@@ -1265,7 +1265,7 @@ class MainActivity : Activity() {
         wlanGuide.visibility = View.GONE
         when {
             !avail -> {
-                wlanStateText.text = "Die WLAN-Verwaltung ist auf dem Würfel nicht eingerichtet."
+                wlanStateText.text = "Die WLAN-Verwaltung ist auf CubePi75 nicht eingerichtet."
                 wlanStateText.setTextColor(bad)
                 wlanInfoText.text = "Auf dem Pi install_net.sh ausführen (siehe README)."
             }
@@ -1275,7 +1275,7 @@ class MainActivity : Activity() {
                 wlanInfoText.text = info
                 if (wlanWaitReturn) {
                     wlanWaitReturn = false
-                    wlanInfoText.text = "Fertig. Der Würfel ist jetzt im Heim-WLAN" + (if (info.isNotEmpty()) " ($info)" else "") + ". Er ist auch unter http://Cube75.local erreichbar."
+                    wlanInfoText.text = "Fertig. CubePi75 ist jetzt im Heim-WLAN" + (if (info.isNotEmpty()) " ($info)" else "") + ". Er ist auch unter http://Cube75.local erreichbar."
                 }
             }
             st == "hotspot" -> {
@@ -1303,8 +1303,8 @@ class MainActivity : Activity() {
         wlanResultText.visibility = if (res.isEmpty()) View.GONE else View.VISIBLE
         val pn = phoneNets
         wlanNote.text = when {
-            pn != null -> "Die Netze hat dein Handy gesucht. Der Würfel bleibt dabei im Hotspot."
-            st == "hotspot" -> "Die Liste stammt vom letzten Suchlauf des Würfels. Ohne Standort-Erlaubnis schaltet „Neu suchen“ den Hotspot für etwa 10 Sekunden ab."
+            pn != null -> "Die Netze hat dein Handy gesucht. CubePi75 bleibt dabei im Hotspot."
+            st == "hotspot" -> "Die Liste stammt vom letzten Suchlauf von CubePi75. Ohne Standort-Erlaubnis schaltet „Neu suchen“ den Hotspot für etwa 10 Sekunden ab."
             else -> ""
         }
         wlanScanBtn.isEnabled = !phoneScanning && js.optBoolean("busy", false).not() && avail
@@ -1400,7 +1400,7 @@ class MainActivity : Activity() {
     /** Auftrag an den Würfel (POST /api/wlan); onDone(ok, Fehlertext). */
     private fun wlanPost(body: ByteArray, onDone: (Boolean, String) -> Unit) {
         val h = host
-        if (h == null) { onDone(false, "Nicht mit dem Würfel verbunden"); return }
+        if (h == null) { onDone(false, "Nicht mit CubePi75 verbunden"); return }
         io.execute {
             val r = request(h, "POST", "/api/wlan", body, 6000)
             var ok = false
@@ -1442,10 +1442,10 @@ class MainActivity : Activity() {
                 wlanResultText.setTextColor(warn)
                 wlanResultText.text = "Auftrag gesendet: Verbinde mit $ssid …"
                 AlertDialog.Builder(this)
-                    .setTitle("Würfel verbindet sich")
+                    .setTitle("CubePi75 verbindet sich")
                     .setMessage(
-                        "Der Würfel verbindet sich jetzt mit „$ssid“.\n\n" +
-                        "Bei Erfolg zeigt er das grüne WLAN-Symbol und der Hotspot ist aus. Verbinde dein Handy dann wieder mit deinem normalen WLAN – die App findet den Würfel danach selbst.\n\n" +
+                        "CubePi75 verbindet sich jetzt mit „$ssid“.\n\n" +
+                        "Bei Erfolg zeigt er das grüne WLAN-Symbol und der Hotspot ist aus. Verbinde dein Handy dann wieder mit deinem normalen WLAN – die App findet CubePi75 danach selbst.\n\n" +
                         "Bei einem Fehler (zum Beispiel falsches Passwort) ist der Hotspot nach etwa einer Minute wieder da."
                     )
                     .setPositiveButton("OK", null)
@@ -1496,7 +1496,7 @@ class MainActivity : Activity() {
         for (r in results) {
             @Suppress("DEPRECATION")
             val ssid = r.SSID ?: continue
-            if (ssid.isEmpty() || ssid == "Cube75") continue          // versteckte Netze und der Hotspot des Würfels selbst
+            if (ssid.isEmpty() || ssid == "Cube75") continue          // versteckte Netze und der Hotspot von CubePi75 selbst
             if (r.frequency >= 5925) continue                          // 6 GHz kann der Pi 3B+ nicht
             val cap = r.capabilities ?: ""
             val enterprise = cap.contains("EAP") && !cap.contains("PSK") && !cap.contains("SAE")
@@ -1557,8 +1557,8 @@ class MainActivity : Activity() {
         if (wlanAsked) return
         wlanAsked = true
         AlertDialog.Builder(this)
-            .setTitle("Würfel hat noch kein WLAN")
-            .setMessage("Der Würfel läuft im Hotspot-Betrieb. Soll das WLAN jetzt eingerichtet werden?")
+            .setTitle("CubePi75 hat noch kein WLAN")
+            .setMessage("CubePi75 läuft im Hotspot-Betrieb. Soll das WLAN jetzt eingerichtet werden?")
             .setPositiveButton("WLAN einrichten") { _, _ -> showWlan(true) }
             .setNegativeButton("Später", null)
             .show()
@@ -1575,16 +1575,16 @@ class MainActivity : Activity() {
         wlanGuide = card(
             label("Ersteinrichtung", 16f, textCol, true),
             label(
-                "1. Würfel einschalten. Hat er kein bekanntes WLAN, macht er nach ein bis zwei Minuten den Hotspot „Cube75“ auf.\n" +
+                "1. CubePi75 einschalten. Hat er kein bekanntes WLAN, macht er nach ein bis zwei Minuten den Hotspot „Cube75“ auf.\n" +
                 "2. Handy mit dem Hotspot „Cube75“ verbinden (das Passwort hast du bei der Installation festgelegt). Fragt Android, ob die Verbindung ohne Internet bleiben soll, mit „Ja“ antworten.\n" +
-                "3. Zurück in diese App: Sie findet den Würfel und zeigt die WLAN-Netze in Reichweite.",
+                "3. Zurück in diese App: Sie findet CubePi75 und zeigt die WLAN-Netze in Reichweite.",
                 14f, dim
             )
         )
         wlanGuide.addView(button("WLAN-Einstellungen des Handys öffnen") {
             try { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (e: Exception) { Toast.makeText(this, "Einstellungen lassen sich nicht öffnen", Toast.LENGTH_SHORT).show() }
         }, lp(8))
-        wlanGuide.addView(button("Würfel jetzt suchen") { bindToWifi(); search() }, lp(6))
+        wlanGuide.addView(button("CubePi75 jetzt suchen") { bindToWifi(); search() }, lp(6))
 
         wlanNetsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         wlanNote = label("", 12f, dim)
@@ -1684,10 +1684,10 @@ class MainActivity : Activity() {
 
     private val modeNames = listOf("Rundum", "Um die Ecke", "Jede Seite", "Aufrecht")
     private val modeInfo = listOf(
-        "Rundum: Das Bild läuft rundherum um den ganzen Würfel.",
+        "Rundum: Das Bild läuft rundherum um den ganzen Cube.",
         "Um die Ecke: Das Bild wird um eine Ecke gewickelt (Blick auf die obere Ecke).",
         "Jede Seite: Das ganze Bild steht auf jeder Fläche.",
-        "Aufrecht: Bleibt an der Schwerkraft ausgerichtet, egal wie der Würfel gedreht wird (braucht den Lagesensor)."
+        "Aufrecht: Bleibt an der Schwerkraft ausgerichtet, egal wie der Cube gedreht wird (braucht den Lagesensor)."
     )
     private val fxNames = listOf("Original", "Invertiert", "Schwarzweiß", "Einfarbig")
     private val fxInfo = listOf(
@@ -1770,7 +1770,7 @@ class MainActivity : Activity() {
         if (imgList.none { it.id == selImg }) {
             selImg = if (imgList.any { it.id == imgCur }) imgCur else (imgList.firstOrNull()?.id ?: "")
         }
-        imgSummary.text = if (imgList.isEmpty()) "Noch keine Bilder. Logo, Foto oder GIF auf den Würfel bringen."
+        imgSummary.text = if (imgList.isEmpty()) "Noch keine Bilder. Logo, Foto oder GIF auf CubePi75 bringen."
         else "${imgList.size} Bilder gespeichert" + (imgList.firstOrNull { it.id == imgCur }?.let { " · zuletzt gezeigt: ${it.name}" } ?: "")
         renderGallery()
     }
@@ -1951,7 +1951,7 @@ class MainActivity : Activity() {
     private fun deleteDialog(m: ImgMeta) {
         AlertDialog.Builder(this)
             .setTitle("Bild löschen?")
-            .setMessage("„${m.name}“ wird vom Würfel gelöscht.")
+            .setMessage("„${m.name}“ wird von CubePi75 gelöscht.")
             .setPositiveButton("Löschen") { _, _ ->
                 io.execute {
                     val r = api("POST", "/api/img/del?id=${m.id}")
@@ -2202,7 +2202,7 @@ class MainActivity : Activity() {
             statusText.text = sb.toString()
             val ver = js.optString("ver", "")
             cubeVer = ver
-            if (this::fwInfo.isInitialized) fwInfo.text = if (ver.isEmpty()) "Firmware-Version: unbekannt (ältere Pi-Software ohne Update-Funktion)" else "Firmware auf dem Würfel: Version $ver"
+            if (this::fwInfo.isInitialized) fwInfo.text = if (ver.isEmpty()) "Firmware-Version: unbekannt (ältere Pi-Software ohne Update-Funktion)" else "Firmware auf CubePi75: Version $ver"
             nowName.text = if (curAnim >= 0) name else "–"
             nowSub.text = (cur?.cat ?: "") + (if (fps > 0) (if (cur != null) "  ·  " else "") + "${"%.0f".format(fps)} Bilder/s" else "")
             if (!seekTouching) seek.progress = js.optInt("bright", 255)
@@ -2300,7 +2300,7 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 14) {
             if (hasLocPerm()) { wlanPermDenied = false; wlanPhoneScan(true) }
-            else { wlanPermDenied = true; Toast.makeText(this, "Ohne Standort-Erlaubnis sucht der Würfel selbst (Hotspot kurz aus).", Toast.LENGTH_LONG).show() }
+            else { wlanPermDenied = true; Toast.makeText(this, "Ohne Standort-Erlaubnis sucht CubePi75 selbst (Hotspot kurz aus).", Toast.LENGTH_LONG).show() }
             return
         }
         if (requestCode != 11) return

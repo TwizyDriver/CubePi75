@@ -44,34 +44,34 @@ Nicht getestet: Der Code wurde ohne Android-SDK geschrieben und nie gebaut oder 
 - Hauptseite: oben die Karte "Läuft gerade" mit Zurück/Weiter, Helligkeit und automatischem Wechsel, darunter der Musik-Schalter, darunter die Animationen als Kacheln.
 - Kategorien und Favoriten: oben in der Kachelliste wählen. Eine Kachel lange drücken, um sie als Favorit zu merken oder wieder zu entfernen. Die Favoriten werden nur auf dem Handy gespeichert.
 - Das Zahnrad oben rechts öffnet die Einstellungen: Verbindung und Suche, Lagesensor, Mikrofon-Modus, Test- und Kalibriermuster, Version.
-- Neue Animationen am Würfel erscheinen ohne Schönnamen unter "Weitere". Namen und Kategorien stehen im Quelltext in `MainActivity.kt` (`catalog`, `shaderTitles`).
+- Neue Animationen auf CubePi75 erscheinen ohne Schönnamen unter "Weitere". Namen und Kategorien stehen im Quelltext in `MainActivity.kt` (`catalog`, `shaderTitles`).
 
 ## Eigene Bilder (ab Version 1.4)
 
 - Auf der Hauptseite erscheint die Karte "Eigene Bilder" (nur, wenn die Software auf CubePi75 aktuell ist). "Galerie öffnen" zeigt alle gespeicherten Bilder.
 - Oben in der Galerie wählst du vor dem Hochladen die Darstellung und die Anpassung, optional einen Namen, dann "Bild oder GIF hinzufügen". Mehrere Bilder auf einmal gehen auch; dann gilt der Dateiname als Name.
-- Ein Bild antippen zeigt es auf dem Würfel. Darunter lassen sich Darstellung (Standard, Vertex, Flat, Horizon) und Anpassung (Füllen, Einpassen) später ändern, außerdem Umbenennen und Löschen.
-- Darstellungen: Rundum läuft rundherum über den ganzen Würfel, Um die Ecke wickelt das Bild um eine Ecke, Jede Seite zeigt das ganze Bild auf jeder Fläche, Aufrecht bleibt an der Schwerkraft ausgerichtet (braucht den Lagesensor).
+- Ein Bild antippen zeigt es auf CubePi75. Darunter lassen sich Darstellung (Standard, Vertex, Flat, Horizon) und Anpassung (Füllen, Einpassen) später ändern, außerdem Umbenennen und Löschen.
+- Darstellungen: Rundum läuft rundherum über den ganzen Cube, Um die Ecke wickelt das Bild um eine Ecke, Jede Seite zeigt das ganze Bild auf jeder Fläche, Aufrecht bleibt an der Schwerkraft ausgerichtet (braucht den Lagesensor).
 - Farbe (ab Version 1.5): Original, Invertiert, Schwarzweiß oder Einfarbig (das Bild wird in einer Farbe deiner Wahl gezeigt, die Helligkeit bleibt). Das lässt sich auch später für jedes Bild ändern.
-- Fotos werden auf dem Handy auf höchstens 256 Pixel verkleinert. GIFs gehen unverändert an den Würfel (bis 12 MB) und laufen mit ihren Bilddauern.
-- Die Bilder liegen auf dem Pi im Ordner `~/pitest/bilder/` und sind auch über die Webseite des Würfels erreichbar.
+- Fotos werden auf dem Handy auf höchstens 256 Pixel verkleinert. GIFs gehen unverändert an CubePi75 (bis 12 MB) und laufen mit ihren Bilddauern.
+- Die Bilder liegen auf dem Pi im Ordner `~/pitest/bilder/` und sind auch über die Webseite von CubePi75 erreichbar.
 
 ## WLAN einrichten (ab Version 1.6)
 
-Beim ersten Einschalten kennt der Würfel noch kein WLAN und macht nach ein bis zwei Minuten einen eigenen Hotspot auf. Damit lässt sich das Heim-WLAN direkt aus der App einrichten:
+Beim ersten Einschalten kennt CubePi75 noch kein WLAN und macht nach ein bis zwei Minuten einen eigenen Hotspot auf. Damit lässt sich das Heim-WLAN direkt aus der App einrichten:
 
 1. Handy mit dem Hotspot **Cube75** verbinden. Fragt Android, ob die Verbindung ohne Internet bleiben soll: **Ja**.
-2. App öffnen. Sie findet den Würfel unter 10.42.0.1 und fragt „WLAN einrichten?“. Alternativ: Einstellungen (⚙) → **WLAN des Würfels einrichten …**
-3. Die App sucht die Netze mit dem WLAN-Empfänger des **Handys** (der Hotspot des Würfels bleibt an). Beim ersten Mal fragt Android nach der Standort-Erlaubnis; das braucht Android für jede WLAN-Suche, der Standort wird nicht gespeichert. Der Standort (GPS) muss am Handy eingeschaltet sein. Dein Netz antippen, Passwort eingeben, **Verbinden**. Ein verstecktes Netz: „Name selbst eingeben“. Ohne Erlaubnis sucht ersatzweise der Würfel selbst (Hotspot dann etwa 10 Sekunden aus).
-4. Der Würfel verlässt den Hotspot. Handy wieder mit dem normalen WLAN verbinden. Die App sucht den Würfel selbst (auch unter http://Cube75.local erreichbar).
+2. App öffnen. Sie findet CubePi75 unter 10.42.0.1 und fragt „WLAN einrichten?“. Alternativ: Einstellungen (⚙) → **WLAN von CubePi75 einrichten …**
+3. Die App sucht die Netze mit dem WLAN-Empfänger des **Handys** (der Hotspot von CubePi75 bleibt an). Beim ersten Mal fragt Android nach der Standort-Erlaubnis; das braucht Android für jede WLAN-Suche, der Standort wird nicht gespeichert. Der Standort (GPS) muss am Handy eingeschaltet sein. Dein Netz antippen, Passwort eingeben, **Verbinden**. Ein verstecktes Netz: „Name selbst eingeben“. Ohne Erlaubnis sucht ersatzweise CubePi75 selbst (Hotspot dann etwa 10 Sekunden aus).
+4. CubePi75 verlässt den Hotspot. Handy wieder mit dem normalen WLAN verbinden. Die App sucht CubePi75 selbst (auch unter http://Cube75.local erreichbar).
 
 Falsches Passwort: Nach etwa einer Minute ist der Hotspot wieder da, die App zeigt „fehler …“. Gespeicherte Netze lassen sich dort auch vergessen.
-Das Passwort wird nur an den Würfel gesendet und nirgends in der App gespeichert.
+Das Passwort wird nur an CubePi75 gesendet und nirgends in der App gespeichert.
 
 ## Firmware-Update (ab Version 1.8)
 
-Die Pi-Software des Würfels lässt sich aus der App aktualisieren: Einstellungen (⚙) → **Firmware des Würfels** → „Firmware-Datei wählen und installieren …“ → die Zip-Datei der Pi-Software (z. B. `pitest.zip`) wählen → bestätigen.
+Die Pi-Software von CubePi75 lässt sich aus der App aktualisieren: Einstellungen (⚙) → **Firmware von CubePi75** → „Firmware-Datei wählen und installieren …“ → die Zip-Datei der Pi-Software (z. B. `pitest.zip`) wählen → bestätigen.
 
-Der Würfel baut die Software selbst und zeigt dabei die Prozentzahl und einen Balken auf allen Seiten. Die App zeigt denselben Fortschritt (Hochladen, Prüfen, Bauen, Einsetzen, Neustart). Beim Neustart ist der Würfel etwa 10 bis 30 Sekunden nicht erreichbar, das ist normal. Am Ende zeigt das Start-Logo die neue Version („V1.1“). Bei einem Fehler bleibt oder kommt die alte Version zurück, die App zeigt dann die Fehlermeldung.
+CubePi75 baut die Software selbst und zeigt dabei die Prozentzahl und einen Balken auf allen Seiten. Die App zeigt denselben Fortschritt (Hochladen, Prüfen, Bauen, Einsetzen, Neustart). Beim Neustart ist CubePi75 etwa 10 bis 30 Sekunden nicht erreichbar, das ist normal. Am Ende zeigt das Start-Logo die neue Version („V1.1“). Bei einem Fehler bleibt oder kommt die alte Version zurück, die App zeigt dann die Fehlermeldung.
 
 Dasselbe geht im Browser unter `http://Cube75.local/firmware`. Die erste Version mit dieser Funktion muss einmal wie bisher von Hand auf den Pi (siehe Pi-README), danach geht alles über App oder Browser.
