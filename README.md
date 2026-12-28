@@ -78,7 +78,7 @@ Erste Versuche mit einem ESP32-S3 verliefen nicht so erfolgreich, deshalb läuft
 ```bash
 sudo apt install -y git build-essential
 git clone https://github.com/hzeller/rpi-rgb-led-matrix ~/rpi-rgb-led-matrix && make -C ~/rpi-rgb-led-matrix/lib -j4
-git clone <dieses Repository> ~/cubepi75
+git clone https://github.com/TwizyDriver/CubePi75 ~/cubepi75
 cd ~/cubepi75/pi && make -j4 && make test
 ```
 
