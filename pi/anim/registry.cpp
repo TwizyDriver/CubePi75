@@ -5,6 +5,7 @@
 #include "nature.h"
 #include "sand.h"
 #include "pacman.h"
+#include "hexagon.h"
 #include "holo.h"
 #include "eyecatch.h"
 #include "cosmos.h"
@@ -175,6 +176,7 @@ std::unique_ptr<Animation> make_by_name(const char *n, const CubeLayout &l) {
   if (is("seifenblase")) return std::make_unique<Soap>(l, 7);
   if (is("marmor")) return std::make_unique<Marble>(l, 7);
   if (is("kaleidoskop")) return std::make_unique<Kaleido>(l, 7);
+  if (is("hexagon")) return std::make_unique<Hexagon>(l, 7);
   if (is("moire")) return std::make_unique<Moire>(l, 7);
   if (is("chladni")) return std::make_unique<Chladni>(l, 7);
 #endif

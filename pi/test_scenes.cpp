@@ -2,6 +2,7 @@
 #include <cmath>
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <set>
 
 #include "anim.h"
@@ -10,6 +11,7 @@
 #include "scenes.h"
 #include "scenes2.h"
 #include "arcade.h"
+#include "hexagon.h"
 
 using namespace cube;
 static int fails = 0;
@@ -398,6 +400,32 @@ int main() {
       p.render(f);
       CHECK(mean_lum(f) > 3, "Pong zu dunkel");
     }
+  }
+  {  // Hexagon: Wabengeometrie, alle Flaechen leuchten, Bild aendert sich mit der Zeit
+    Hexagon h(pi_layout::blocks, 3);
+    bool geo = true;
+    for (int i = 0; i < 400; i++) {
+      const float x = -40.0f + 0.2f * i, y = 33.0f - 0.17f * i;
+      int q, r;
+      float cx, cy;
+      Hexagon::cell_of(x, y, q, r, cx, cy);
+      const float e = Hexagon::edge_dist(x - cx, y - cy);
+      if (e < -0.01f || e > Hexagon::kR * 0.8660254f + 0.01f) geo = false;     // Punkt liegt in der gefundenen Wabe
+      if (std::fabs(Hexagon::edge_dist(0, 0) - Hexagon::kR * 0.8660254f) > 1e-3f) geo = false;
+    }
+    CHECK(geo, "Hexagon: Wabengeometrie");
+    Frame a, b;
+    h.update(16); h.render(a);
+    const uint8_t *q = a.raw();
+    long lit[6] = {0, 0, 0, 0, 0, 0};
+    for (int y = 0; y < 64; y++) for (int x = 0; x < 384; x++) { const uint8_t *px = q + (y * 384 + x) * 3; if (px[0] + px[1] + px[2] > 60) lit[x / 64]++; }
+    for (int k = 0; k < 6; k++) CHECK(lit[k] > 800, "Hexagon: Flaeche %d zu dunkel (%ld)", k, lit[k]);
+    for (int i = 0; i < 100; i++) h.update(16);
+    h.render(b);
+    CHECK(std::memcmp(a.raw(), b.raw(), 384 * 64 * 3) != 0, "Hexagon: Bild aendert sich nicht");
+    h.reshuffle(3);
+    h.render(b);
+    CHECK(mean_lum(b) > 3, "Hexagon zu dunkel nach reshuffle");
   }
   printf(fails ? "test_scenes: %d Fehler\n" : "test_scenes ok\n", fails);
   return fails ? 1 : 0;

@@ -310,7 +310,7 @@ class MainActivity : Activity() {
         Triple("murmeln", "Murmeln", "Physik"), Triple("flummis", "Flummis", "Physik"), Triple("stroemung", "Strömung", "Physik"),
         Triple("lorenz", "Lorenz", "Physik"), Triple("attraktor", "Attraktor", "Physik"), Triple("kuramoto", "Kuramoto", "Physik"),
         Triple("zufallsfarben", "Zufallsfarben", "Muster"), Triple("muster", "Muster", "Muster"), Triple("physarum", "Physarum", "Muster"),
-        Triple("lenia", "Lenia", "Muster"), Triple("spirograph", "Spirograph", "Muster"), Triple("kaleidoskop", "Kaleidoskop", "Muster"),
+        Triple("lenia", "Lenia", "Muster"), Triple("spirograph", "Spirograph", "Muster"), Triple("kaleidoskop", "Kaleidoskop", "Muster"), Triple("hexagon", "Hexagon", "Muster"),
         Triple("moire", "Moiré", "Muster"), Triple("chladni", "Chladni", "Muster"), Triple("buntglas", "Buntglas", "Muster"),
         Triple("voronoi", "Voronoi", "Muster"), Triple("zyklisch", "Zyklisch", "Muster"), Triple("gehirn", "Gehirn", "Muster"),
         Triple("hodgepodge", "Hodgepodge", "Muster"), Triple("reaktion", "Reaktion", "Muster"), Triple("leben", "Spiel des Lebens", "Muster"),

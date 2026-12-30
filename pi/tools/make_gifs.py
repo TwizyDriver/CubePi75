@@ -10,7 +10,7 @@ from PIL import Image
 # (Name, Anzeigename, Gruppe, Einlaufzeit in s) -- die Einlaufzeit laesst langsame Animationen erst entstehen
 ANIMS = [
  ("zufallsfarben","Zufallsfarben","Farben und Muster",2),("muster","Muster","Farben und Muster",6),("seifenblase","Seifenblase","Farben und Muster",6),
- ("marmor","Marmor","Farben und Muster",6),("kaleidoskop","Kaleidoskop","Farben und Muster",6),("moire","Moiré","Farben und Muster",6),
+ ("marmor","Marmor","Farben und Muster",6),("kaleidoskop","Kaleidoskop","Farben und Muster",6),("hexagon","Hexagon","Farben und Muster",6),("moire","Moiré","Farben und Muster",6),
  ("chladni","Chladni","Farben und Muster",6),("buntglas","Buntglas","Farben und Muster",6),("spirograph","Spirograph","Farben und Muster",8),
  ("attraktor","Attraktor","Farben und Muster",8),("rauch","Rauch","Farben und Muster",8),("stroemung","Strömung","Farben und Muster",8),
  ("wellen","Wellen","Farben und Muster",6),("tesserakt","Tesserakt","Farben und Muster",4),("zauberwuerfel","Zauberwürfel","Farben und Muster",3),

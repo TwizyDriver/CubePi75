@@ -69,7 +69,7 @@ static void on_signal(int) { g_stop = 1; }
 
 // Alle Namen, die make_by_name kennt. "zufall" fehlt absichtlich (braucht alle anderen), die Daten-Animationen brauchen Eingaben.
 static const char *const kAll[] = {"zufallsfarben", "regen", "sand", "sandflach", "feuer", "feuerwerk", "muster", "physarum", "lenia", "kuramoto", "korallen", "blitze", "wasser",
-                                   "murmeln", "schlange", "schwarm", "tesserakt", "zauberwuerfel", "schaltkreis", "spirograph", "attraktor", "rauch", "seifenblase", "marmor", "kaleidoskop",
+                                   "murmeln", "schlange", "schwarm", "tesserakt", "zauberwuerfel", "schaltkreis", "spirograph", "attraktor", "rauch", "seifenblase", "marmor", "kaleidoskop", "hexagon",
                                    "moire", "chladni", "zyklisch", "gehirn", "hodgepodge", "sandhaufen", "buntglas", "stroemung",
                                    "gluehwuermchen", "galaxie", "wellen", "tron", "ameise", "flummis", "leben", "schnee", "lichterkette",
                                    "sterne", "zuckerstange", "kantenlauf", "wuerfeln", "tageshimmel", "wetterszene", "kamin", "unterwasser", "fraktal", "tetris", "pong", "pacman", "hologramm", "holoformen", "holoraster", "plasmakugel", "schwarzesloch", "auge", "aurora", "supernova", "planet", "sternschnuppen", "reaktion", "lorenz", "voronoi", "glasfaser", "reaktorkern", "sternenstaub", "musik", "musikkreis", "musikschock", "musikfall", "musikfluessig", "musikwarp", "musikmandala", "musikfeuerwerk", "musikbass", "musikplasma", "musikleben", "musikwelle", "startlogo", "bild"};
