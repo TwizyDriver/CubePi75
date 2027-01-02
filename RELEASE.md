@@ -16,3 +16,7 @@ Hinweise:
 - Die APK muss immer mit demselben Schlüssel signiert sein, sonst lehnt Android das Update ab.
 - Die Firmware prüft der Pi selbst (Prüfliste mit SHA256 im Zip). Sie schützt vor Übertragungsfehlern, nicht davor, dass jemand mit Zugriff auf das GitHub-Konto eine eigene Datei veröffentlicht.
 - Die Abfrage nutzt die öffentliche GitHub-Schnittstelle ohne Anmeldung (60 Anfragen pro Stunde und Adresse). Das Repository muss öffentlich bleiben.
+
+## Fertiges SD-Karten-Image
+
+Beim Veröffentlichen eines Releases baut der Workflow `.github/workflows/image.yml` automatisch das Image `CubePi75-Image-X.Y.img.xz` (Raspberry Pi OS Lite 64 bit mit der Wuerfel-Software) und hängt es an dasselbe Release; das dauert etwa eine Stunde. Von Hand: Reiter **Actions → Image bauen → Run workflow**. Die Update-Karte der App ignoriert diese Datei (sie sucht nur `CubePi75-Firmware-X.Y.zip` und `CubePi75-X.Y.apk`). Mehr in `image/README.md`.

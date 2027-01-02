@@ -1,0 +1,14 @@
+[Unit]
+Description=Wuerfel: Erststart (Hotspot-Passwort, cube-config.txt)
+ConditionPathExists=!/var/lib/cube-firstboot.done
+RequiresMountsFor=/boot/firmware
+After=local-fs.target
+Before=NetworkManager.service cube-net.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/cube-firstboot
+
+[Install]
+WantedBy=multi-user.target

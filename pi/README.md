@@ -7,6 +7,8 @@ dein Animationscode unveraendert darauf laeuft. Der Ordner `anim/` ist eine Kopi
 am PC getestet (`make test`). Auf einem echten Pi mit Panel wurde **nichts** getestet. Pinbelegung und Optionen stammen aus dem
 Quelltext der Bibliothek, die Pinnummern des HUB75-Steckers solltest du gegen dein Panel pruefen (siehe PINS.md).
 
+**Schneller Weg: fertiges Image.** Statt der Handinstallation (Abschnitte 1 und 2 und den Dienst-Skripten) gibt es ein fertiges SD-Karten-Image mit allem drin, siehe [../image/README.md](../image/README.md). Die folgende Handinstallation ist fuer eigene Aenderungen oder ein vorhandenes System.
+
 ## 1. Pi vorbereiten (Raspberry Pi OS Lite, ohne Desktop)
 
 ```

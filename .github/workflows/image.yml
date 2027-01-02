@@ -1,0 +1,94 @@
+name: Image bauen
+
+# Baut aus Raspberry Pi OS Lite (64 bit) und der Wuerfel-Software ein fertiges SD-Karten-Image (CubePi75-Image-X.Y.img.xz).
+#  - Von Hand: Reiter "Actions" -> "Image bauen" -> "Run workflow". Das Image liegt danach als Artefakt am Lauf (7 Tage).
+#  - Automatisch: beim Veroeffentlichen eines Releases wird das Image an dieses Release gehaengt.
+# Laeuft auf einem kostenlosen arm64-Runner (nur in oeffentlichen Repositories), also ohne Emulation.
+on:
+  workflow_dispatch:
+    inputs:
+      rgb_ref:
+        description: "Git-Stand von rpi-rgb-led-matrix (Branch, Tag oder Commit)"
+        default: "master"
+        required: false
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - name: Quellcode holen
+        uses: actions/checkout@v4
+
+      - name: Werkzeuge installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends parted e2fsprogs dosfstools xz-utils git build-essential curl ca-certificates
+
+      - name: Tests der Software (ohne Anzeige, ohne OpenGL)
+        run: make -C pi test GL=0
+
+      - name: Version lesen
+        id: ver
+        run: |
+          V=$(grep -o 'kVersion = "[^"]*"' pi/anim/version.cpp | head -1 | cut -d'"' -f2)
+          printf '%s' "$V" | grep -qE '^[0-9]+\.[0-9]+$' || { echo "Ungueltige Version '$V'"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Raspberry Pi OS Lite (64 bit) laden und pruefen
+        run: |
+          set -euo pipefail
+          URL=$(curl -sIL -o /dev/null -w '%{url_effective}' https://downloads.raspberrypi.com/raspios_lite_arm64_latest)
+          echo "Basis-Image: $URL"
+          case "$URL" in https://downloads.raspberrypi.com/*.img.xz) ;; *) echo "Unerwartete Adresse: $URL"; exit 1 ;; esac
+          curl -fsSL -o base.img.xz "$URL"
+          curl -fsSL -o base.img.xz.sha256 "$URL.sha256"
+          expected=$(awk '{print $1}' base.img.xz.sha256)
+          actual=$(sha256sum base.img.xz | awk '{print $1}')
+          [ -n "$expected" ] && [ "$expected" = "$actual" ] || { echo "Pruefsumme stimmt nicht (erwartet $expected, gefunden $actual)"; exit 1; }
+          echo "BASE_URL=$URL" >> "$GITHUB_ENV"
+
+      - name: Image bauen
+        env:
+          RGB_MATRIX_REF: ${{ github.event.inputs.rgb_ref || 'master' }}
+        run: |
+          mkdir -p out
+          sudo --preserve-env=RGB_MATRIX_REF image/build-image.sh base.img.xz "out/CubePi75-Image-${{ steps.ver.outputs.version }}.img.xz"
+          ls -l out
+
+      - name: Zusammenfassung
+        run: |
+          {
+            echo "### CubePi75-Image ${{ steps.ver.outputs.version }}"
+            echo
+            echo "- Basis: $BASE_URL"
+            echo "- Anzeige-Bibliothek: rpi-rgb-led-matrix, Stand \`${{ github.event.inputs.rgb_ref || 'master' }}\`"
+            echo "- Quellcode-Commit: \`${{ github.sha }}\`"
+            echo
+            echo '```'
+            ( cd out && ls -l && cat ./*.sha256 )
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Image als Artefakt speichern
+        uses: actions/upload-artifact@v4
+        with:
+          name: CubePi75-Image-${{ steps.ver.outputs.version }}
+          path: out/*
+          compression-level: 0
+          retention-days: 7
+
+      - name: Image an das Release haengen
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" out/* --clobber --repo "${{ github.repository }}"
